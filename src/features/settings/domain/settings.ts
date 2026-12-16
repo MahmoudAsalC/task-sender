@@ -11,8 +11,11 @@ export interface AppSettings {
   readonly onboardingDone: boolean;
 }
 
+/** The tasks WhatsApp number used until an instructor sets another one. */
+export const defaultRecipientNumber = '201070842466';
+
 export const defaultSettings: AppSettings = {
-  recipientNumber: null,
+  recipientNumber: defaultRecipientNumber,
   instructorName: null,
   captionTemplate: defaultCaptionTemplate,
   theme: 'system',

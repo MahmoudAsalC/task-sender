@@ -3,7 +3,11 @@ import { describe, expect, test } from 'vitest';
 import { memoryStore, type KeyValueStore } from '../../src/core/storage/key-value-store.ts';
 import { HistoryRepository } from '../../src/features/history/data/history-repository.ts';
 import { SettingsRepository } from '../../src/features/settings/data/settings-repository.ts';
-import { defaultSettings } from '../../src/features/settings/domain/settings.ts';
+import {
+  defaultRecipientNumber,
+  defaultSettings,
+  validateRecipientNumber,
+} from '../../src/features/settings/domain/settings.ts';
 
 const failingWrites = (): KeyValueStore => ({
   get: () => null,
@@ -57,8 +61,26 @@ describe('HistoryRepository', () => {
 });
 
 describe('SettingsRepository', () => {
+  test('the default tasks number is a valid international number', () => {
+    expect(validateRecipientNumber(defaultRecipientNumber)).toBeNull();
+  });
+
   test('starts with defaults', () => {
     expect(new SettingsRepository(memoryStore()).current).toEqual(defaultSettings);
+  });
+
+  test('uses the default tasks number on a new install', () => {
+    expect(new SettingsRepository(memoryStore()).current.recipientNumber).toBe('201070842466');
+  });
+
+  test('gives older installs without a saved number the default', () => {
+    const store = memoryStore({ 'task-sender.settings.v1': '{"instructorName":"NABIL"}' });
+    expect(new SettingsRepository(store).current.recipientNumber).toBe(defaultRecipientNumber);
+  });
+
+  test('keeps a number the instructor saved', () => {
+    const store = memoryStore({ 'task-sender.settings.v1': '{"recipientNumber":"201012345678"}' });
+    expect(new SettingsRepository(store).current.recipientNumber).toBe('201012345678');
   });
 
   test('saves and reloads', () => {

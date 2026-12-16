@@ -45,7 +45,7 @@ export class SettingsRepository {
     const r = raw as Record<string, unknown>;
     const str = (v: unknown) => (typeof v === 'string' && v !== '' ? v : null);
     return {
-      recipientNumber: str(r.recipientNumber),
+      recipientNumber: str(r.recipientNumber) ?? defaultSettings.recipientNumber,
       instructorName: str(r.instructorName),
       captionTemplate: str(r.captionTemplate) ?? defaultSettings.captionTemplate,
       theme: themes.includes(r.theme as ThemePreference) ? (r.theme as ThemePreference) : 'system',

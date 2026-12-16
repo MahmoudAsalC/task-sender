@@ -35,8 +35,9 @@ add it to their home screen.
 | iPhone | Open the link in **Safari** → Share button → **Add to Home Screen**. |
 | Android | Open the link in **Chrome** → **Install** (or menu ⋮ → *Install app*). |
 
-The first launch asks for your name (from the schedule) and the recipient
-number. Change them, the caption template and the theme in **Settings**.
+The first launch asks for your name (from the schedule) and confirms the
+recipient number (the tasks number, +201070842466, is filled in). Change
+them, the caption template and the theme in **Settings**.
 **Settings → Save all PDFs for offline use** downloads every PDF once;
 otherwise each file is kept after its first send.
 
