@@ -55,6 +55,7 @@ function sendView(group: Group, task: TaskFile): HTMLElement {
       ),
     ),
   );
+  /** Sending the file itself through the share sheet (needs the file first). */
   const actions = h('div', { class: 'send-actions' }, loadingView('Getting the files ready…'));
 
   /** Files ready to share, in send order. */
@@ -62,19 +63,27 @@ function sendView(group: Group, task: TaskFile): HTMLElement {
   /** Index of the next file to share. */
   let step = 0;
 
+  /** Main action: opens the chat straight away with the caption and file links. */
+  const linkAction = h(
+    'div',
+    { class: 'send-option' },
+    button('Send as link', () => sendAsLink(), { icon: 'send' }),
+    h(
+      'p',
+      { class: 'muted small' },
+      recipient === null
+        ? 'Opens WhatsApp with the caption and a link to the file.'
+        : `Opens the chat with +${recipient} with the caption and a link to the file.`,
+    ),
+  );
+
   const view = h(
     'main',
     { class: 'content content--padded' },
     h('ul', { class: 'card file-card' }, fileRows),
     h('label', { class: 'field' }, h('span', { class: 'field__label' }, 'Caption'), caption),
-    h(
-      'p',
-      { class: 'muted small' },
-      recipient === null
-        ? 'Pick WhatsApp in the share sheet, then the chat.'
-        : `Pick WhatsApp in the share sheet, then the chat with +${recipient}.`,
-      ' The caption is copied: in WhatsApp, long-press the message box, tap Paste, then send.',
-    ),
+    linkAction,
+    h('h2', { class: 'section-label section-label--flush' }, 'Or send the file itself'),
     actions,
   );
 
@@ -101,11 +110,21 @@ function sendView(group: Group, task: TaskFile): HTMLElement {
       actions,
       isVideo &&
         h('div', { class: 'banner', role: 'status' }, icon('check', 20), h('span', null, 'PDF shared. Now send the video to the same chat.')),
-      button(isVideo ? 'Send the video' : 'Send via WhatsApp', () => void shareNext(), {
-        icon: isVideo ? 'video' : 'send',
+      button(isVideo ? 'Send the video' : 'Send the PDF file', () => void shareNext(), {
+        // The video step is the one thing left to do, so it leads.
+        variant: isVideo ? 'filled' : 'outlined',
+        icon: isVideo ? 'video' : 'share',
       }),
+      !isVideo &&
+        h(
+          'p',
+          { class: 'muted small' },
+          recipient === null
+            ? 'Pick WhatsApp in the share sheet, then the chat.'
+            : `Pick WhatsApp in the share sheet, then the chat with +${recipient}.`,
+          ' The caption is copied: in WhatsApp, long-press the message box, tap Paste, then send.',
+        ),
       isVideo && button('Skip the video', () => void confirmSent(), { variant: 'text' }),
-      !isVideo && sendAsLinkButton(),
       !isVideo && button('WhatsApp not in the list?', () => renderFallback(true), { variant: 'text' }),
     );
   }
@@ -116,20 +135,6 @@ function sendView(group: Group, task: TaskFile): HTMLElement {
     sharing.openChat(recipient, text);
     void confirmSent();
   }
-
-  const sendAsLinkButton = () =>
-    h(
-      'div',
-      { class: 'send-option' },
-      button('Send as link', sendAsLink, { variant: 'outlined', icon: 'share' }),
-      h(
-        'p',
-        { class: 'muted small' },
-        recipient === null
-          ? 'Opens WhatsApp with the caption and a link to the file.'
-          : `Opens the chat with +${recipient} with the caption and a link to the file.`,
-      ),
-    );
 
   /** Runs straight from the tap: iPhone only allows sharing right after one. */
   async function shareNext() {
@@ -160,7 +165,6 @@ function sendView(group: Group, task: TaskFile): HTMLElement {
           ? 'Save the files to the phone, open the chat, then attach them with 📎 → Document.'
           : "This browser can't share files to WhatsApp. Save the files, then attach them in the chat.",
       ),
-      sendAsLinkButton(),
       files.map((f, i) => button(`Save ${i === 0 ? 'the PDF' : 'the video'}`, () => sharing.download(f), { variant: 'outlined', icon: 'download' })),
       recipient !== null &&
         button(`Open the chat with +${recipient}`, () => {
@@ -181,7 +185,9 @@ function sendView(group: Group, task: TaskFile): HTMLElement {
     });
     if (!sent) {
       step = 0;
-      renderActions();
+      // "Send as link" can be used before the files are ready; then the
+      // file section is still loading and renders itself when done.
+      if (files.length > 0) renderActions();
       return;
     }
     save();
