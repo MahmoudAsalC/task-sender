@@ -4,7 +4,9 @@ from the messy "Discovery Content 2025" content tree.
 Only send-ready PDFs (parent summaries, homework/tasks, session summaries)
 are copied, plus the Scratch task videos, which are saved next to their PDF
 with the same name ("Task 1.pdf" + "Task 1.mp4") so the app sends them
-together. The original folder is never modified.
+together. PowerPoint task sheets (Cyber Security) are converted to PDF with
+Microsoft PowerPoint in "local" mode; "phone" mode skips them.
+The original folder is never modified.
 
 Two modes:
 
@@ -23,8 +25,8 @@ Two modes:
       python tool/build_tasks_folder.py phone pdfs.txt build.sh MAP.csv
       adb push build.sh MAP.csv /data/local/tmp/ && adb shell sh /data/local/tmp/build.sh
 
-Both accept --only PREFIX (repeatable). Default: "Programming Content/" and
-"AI/"; --only "" takes everything (Kits, Robot, …).
+Both accept --only PREFIX (repeatable). Default: "Programming Content/",
+"AI/" and "CyberSecurity/"; --only "" takes everything (Kits, Robot, …).
 A MAP.csv (new path → original path) is written into the output folder.
 
 To change where a file goes, edit RULES below. Each rule is
@@ -68,6 +70,16 @@ RULES = [
      "AI", "L6 - ML Foundations", "Session {1} - Summary"),
     (rf"^\./AI/lvl7[^/]*/Level7_Classification_Session{N}_[^/]+\.pdf$",
      "AI", "L7 - Classification", "Session {1} - Summary"),
+
+    # ---- Cyber Security (top-level "CyberSecurity/", lvl1, lvl2) -------
+    # Session summaries are PDFs. Task sheets use the exported "Task.pdf"
+    # when there is one, else a local build converts the "Task.pptx"
+    # (see CONVERT_TO_PDF). Solutions are skipped.
+    (r"^\./CyberSecurity/[^/]+/Solutions/", None, None, None),
+    (rf"^\./CyberSecurity/lvl{N}/Cyber Security Level \d+ [–-] Session {N} [^/]+\.pdf$",
+     "Cyber Security", "L{1}", "Session {2} - Summary"),
+    (rf"^\./CyberSecurity/lvl{N}/Tasks/Session {N} - [^/]+ - Task\.(?:pdf|pptx)$",
+     "Cyber Security", "L{1}", "Session {2} - Task"),
 
     # ---- Robotics -----------------------------------------------------
     (rf"^\./robot/Level {N}/[Pp]arents/Robotics Course Level \d+ ?_Session {N}\.pdf$",
@@ -128,11 +140,15 @@ RULES = [
      "Web", "L{2} - {1}", "Session {3} - Homework"),
 ]
 
-DEFAULT_ONLY = ("Programming Content/", "AI/")
+DEFAULT_ONLY = ("Programming Content/", "AI/", "CyberSecurity/")
 
 # Files the tool looks at. Videos are only copied where a rule matches them
 # (Scratch task videos, sent together with their task PDF).
-INCLUDED_EXTENSIONS = (".pdf", ".mp4")
+INCLUDED_EXTENSIONS = (".pdf", ".mp4", ".pptx")
+
+# Source types that are converted to PDF instead of copied (the app only
+# sends PDFs). Needs Microsoft PowerPoint, so only "local" mode on Windows.
+CONVERT_TO_PDF = (".pptx",)
 
 COMPILED = [(re.compile(p), c, l, s) for p, c, l, s in RULES]
 
@@ -155,6 +171,8 @@ def classify(path: str):
         groups = {str(i): g for i, g in enumerate(m.groups(), start=1)}
         fmt = lambda t: tidy(re.sub(r"\{(\d+)\}", lambda x: groups[x.group(1)], t))
         ext = os.path.splitext(path)[1].lower()
+        if ext in CONVERT_TO_PDF:
+            ext = ".pdf"
         return course, fmt(level), fmt(session) + ext
     return None
 
@@ -166,20 +184,71 @@ def sh_quote(s: str) -> str:
 def map_paths(paths, only):
     """Returns [(source_path, new_relative_path)] or raises on duplicates.
 
+    A ready-made PDF wins over a PowerPoint file mapped to the same target
+    ("Task.pdf" next to "Task.pptx"); the PowerPoint is then not converted.
     [only] is a list of path prefixes; an empty string matches everything.
     """
     prefixes = tuple(only)
-    mapped, seen = [], {}
+    seen = {}
     for path in sorted(p for p in paths if p[2:].startswith(prefixes)):
         target = classify(path)
         if target is None:
             continue
         rel = "/".join(target)
         if rel in seen:
-            raise SystemExit(f"DUPLICATE target {rel}:\n  {seen[rel]}\n  {path}")
+            kept = seen[rel]
+            if needs_conversion(kept) != needs_conversion(path):
+                seen[rel] = kept if needs_conversion(path) else path
+                continue
+            raise SystemExit(f"DUPLICATE target {rel}:\n  {kept}\n  {path}")
         seen[rel] = path
-        mapped.append((path, rel))
-    return mapped
+    return sorted(((src, rel) for rel, src in seen.items()), key=lambda m: m[0])
+
+
+def needs_conversion(src: str) -> bool:
+    return os.path.splitext(src)[1].lower() in CONVERT_TO_PDF
+
+
+# Reads "source<TAB>target" lines from the file in $env:JOBS and saves each
+# PowerPoint file as PDF (ppSaveAsPDF = 32), in one PowerPoint session.
+_PPT_TO_PDF_PS = r"""
+$ErrorActionPreference = 'Stop'
+$app = New-Object -ComObject PowerPoint.Application
+try {
+  foreach ($line in Get-Content -LiteralPath $env:JOBS -Encoding UTF8) {
+    if (-not $line) { continue }
+    $src, $dst = $line -split "`t", 2
+    $pres = $app.Presentations.Open($src, -1, 0, 0)
+    try { $pres.SaveAs($dst, 32) } finally { $pres.Close() }
+  }
+} finally { $app.Quit() }
+"""
+
+
+def convert_to_pdf(jobs) -> None:
+    """Converts [(source.pptx, target.pdf)] with Microsoft PowerPoint."""
+    if not jobs:
+        return
+    if os.name != "nt":
+        raise SystemExit("Converting PowerPoint tasks to PDF needs Windows + PowerPoint.")
+    import subprocess
+    import tempfile
+    with tempfile.NamedTemporaryFile("w", suffix=".txt", encoding="utf-8",
+                                     delete=False) as f:
+        for src, dst in jobs:
+            f.write(f"{src}\t{dst}\n")
+        jobs_file = f.name
+    try:
+        subprocess.run(
+            ["powershell", "-NoProfile", "-NonInteractive", "-Command", _PPT_TO_PDF_PS],
+            env={**os.environ, "JOBS": jobs_file}, check=True,
+        )
+    finally:
+        os.remove(jobs_file)
+    missing = [dst for _, dst in jobs if not os.path.isfile(dst)]
+    if missing:
+        raise SystemExit("PowerPoint did not produce:\n  " + "\n  ".join(missing))
+    print(f"{len(jobs)} PowerPoint tasks converted to PDF")
 
 
 def write_map(path, mapped):
@@ -216,10 +285,16 @@ def run_local(args) -> int:
                 f"{out_root} exists and was not made by this tool; refusing to replace it."
             )
         shutil.rmtree(out_root)
+    conversions = []
     for src, rel in mapped:
         dst = os.path.join(out_root, *rel.split("/"))
         os.makedirs(os.path.dirname(dst), exist_ok=True)
-        shutil.copy2(os.path.join(src_root, *src[2:].split("/")), dst)
+        source = os.path.join(src_root, *src[2:].split("/"))
+        if needs_conversion(src):
+            conversions.append((source, dst))
+        else:
+            shutil.copy2(source, dst)
+    convert_to_pdf(conversions)
     write_map(os.path.join(out_root, "MAP.csv"), mapped)
     print(f"{len(mapped)} files copied into {out_root}")
 
@@ -239,6 +314,11 @@ def run_phone(args) -> int:
     with open(args.pdf_list, encoding="utf-8") as f:
         paths = [line.strip() for line in f if line.strip()]
     mapped = map_paths(paths, args.only)
+    # The phone cannot convert PowerPoint files; use "local" mode for those.
+    skipped = [src for src, _ in mapped if needs_conversion(src)]
+    if skipped:
+        print(f"Skipping {len(skipped)} PowerPoint files (use local mode to convert them)")
+        mapped = [(src, rel) for src, rel in mapped if not needs_conversion(src)]
 
     with open(args.out_script, "w", encoding="utf-8", newline="\n") as out:
         out.write("set -e\n")
