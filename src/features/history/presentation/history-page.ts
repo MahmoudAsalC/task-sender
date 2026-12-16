@@ -19,7 +19,7 @@ export function historyPage(): HTMLElement {
     const file = historyCsvFile();
     if (!file.ok) return toast(file.failure.message);
     if (sharing.canShare(file.value)) {
-      const shared = await sharing.share(file.value, '');
+      const shared = await sharing.share(file.value);
       if (!shared.ok) toast(shared.failure.message);
     } else {
       sharing.download(file.value);

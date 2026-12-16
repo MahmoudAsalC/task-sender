@@ -37,10 +37,15 @@ export class ShareService {
     return typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] });
   }
 
-  /** Must be called directly from a tap handler. */
-  async share(file: File, text: string): Promise<Result<ShareOutcome>> {
+  /**
+   * Shares the file alone. Adding text turns it into a mixed share that
+   * Android apps match less reliably: WhatsApp was missing from the share
+   * sheet. The caption goes through the clipboard instead (`copy`).
+   * Must be called directly from a tap handler.
+   */
+  async share(file: File): Promise<Result<ShareOutcome>> {
     try {
-      await navigator.share(text === '' ? { files: [file] } : { files: [file], text });
+      await navigator.share({ files: [file] });
       return ok('shared');
     } catch (e) {
       if (e instanceof DOMException && e.name === 'AbortError') return ok('cancelled');

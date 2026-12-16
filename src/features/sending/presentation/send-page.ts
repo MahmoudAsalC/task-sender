@@ -72,7 +72,7 @@ function sendView(group: Group, task: TaskFile): HTMLElement {
       recipient === null
         ? 'Pick WhatsApp in the share sheet, then the chat.'
         : `Pick WhatsApp in the share sheet, then the chat with +${recipient}.`,
-      ' The caption is also copied: if WhatsApp does not show it, long-press the message box, tap Paste, then send.',
+      ' The caption is copied: in WhatsApp, long-press the message box, tap Paste, then send.',
     ),
     actions,
   );
@@ -104,15 +104,15 @@ function sendView(group: Group, task: TaskFile): HTMLElement {
         icon: isVideo ? 'video' : 'send',
       }),
       isVideo && button('Skip the video', () => void confirmSent(), { variant: 'text' }),
+      !isVideo && button('WhatsApp not in the list?', () => renderFallback(true), { variant: 'text' }),
     );
   }
 
   /** Runs straight from the tap: iPhone only allows sharing right after one. */
   async function shareNext() {
     const file = files[step]!;
-    const text = step === 0 ? caption.value : '';
-    if (step === 0) sharing.copy(text);
-    const result = await sharing.share(file, text);
+    if (step === 0) sharing.copy(caption.value);
+    const result = await sharing.share(file);
     if (!result.ok) {
       toast(result.failure.message);
       return;
@@ -123,11 +123,20 @@ function sendView(group: Group, task: TaskFile): HTMLElement {
     else await confirmSent();
   }
 
-  /** Browsers without file sharing (desktop): save the file, open the chat. */
-  function renderFallback() {
+  /**
+   * Without file sharing (desktop), or when WhatsApp is missing from the
+   * share sheet: save the files, open the chat, attach them there.
+   */
+  function renderFallback(chosen = false) {
     mount(
       actions,
-      h('p', { class: 'muted small' }, "This browser can't share files to WhatsApp. Save the files, then attach them in the chat."),
+      h(
+        'p',
+        { class: 'muted small' },
+        chosen
+          ? 'Save the files to the phone, open the chat, then attach them with 📎 → Document.'
+          : "This browser can't share files to WhatsApp. Save the files, then attach them in the chat.",
+      ),
       files.map((f, i) => button(`Save ${i === 0 ? 'the PDF' : 'the video'}`, () => sharing.download(f), { variant: 'outlined', icon: 'download' })),
       recipient !== null &&
         button(`Open the chat with +${recipient}`, () => {
@@ -135,6 +144,7 @@ function sendView(group: Group, task: TaskFile): HTMLElement {
           sharing.openChat(recipient, caption.value);
         }, { variant: 'outlined', icon: 'send' }),
       button('I sent it', () => void confirmSent()),
+      chosen && button('Back to the share sheet', renderActions, { variant: 'text' }),
     );
   }
 
