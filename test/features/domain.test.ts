@@ -1,0 +1,225 @@
+import { describe, expect, test } from 'vitest';
+
+import { clockTime } from '../../src/core/utils/clock-time.ts';
+import {
+  buildHistoryCsv,
+  latestPerGroup,
+  matchesFilter,
+  sentFilesForGroup,
+  type HistoryEntry,
+} from '../../src/features/history/domain/history.ts';
+import type { Group, ParsedSchedule } from '../../src/features/schedule/domain/group.ts';
+import { buildMyGroups, findGroup } from '../../src/features/schedule/domain/my-groups.ts';
+import {
+  captionValues,
+  defaultCaptionTemplate,
+  renderCaption,
+  sampleCaptionValues,
+} from '../../src/features/sending/domain/caption.ts';
+import {
+  normalizeRecipientNumber,
+  validateRecipientNumber,
+} from '../../src/features/settings/domain/settings.ts';
+import { bestFolderMatch } from '../../src/features/tasks/domain/folder-matcher.ts';
+import { findTask, type TaskCatalog, type TaskFile } from '../../src/features/tasks/domain/tasks.ts';
+
+const python: Group = { day: 'friday', time: clockTime(10, 0), course: 'Python', rawCell: 'Python L1' };
+const task: TaskFile = {
+  course: 'Python',
+  level: 'L3',
+  session: { name: 'Session 3.pdf', url: 'x', size: 1, attachments: [] },
+};
+// Tuesday 1 Dec 2026 → the nearest Friday is 4 Dec.
+const tuesday = new Date(2026, 11, 1, 9);
+
+const entry = (id: number, groupKey: string, path: string, sentAt: Date): HistoryEntry => ({
+  id,
+  groupKey,
+  course: 'Python',
+  level: 'L1',
+  sessionFile: path.split('/').pop()!,
+  relativePath: path,
+  caption: 'c',
+  sentAt,
+});
+
+describe('caption', () => {
+  test('renders the default template', () => {
+    expect(renderCaption(defaultCaptionTemplate, captionValues(python, task, tuesday))).toBe(
+      '📘 Python\n🗓 Friday – 10:00 AM\nTask: Session 3',
+    );
+  });
+
+  test('fills every placeholder', () => {
+    expect(
+      renderCaption('{course}|{day}|{time}|{date}|{level}|{session}', captionValues(python, task, tuesday)),
+    ).toBe('Python|Friday|10:00 AM|Fri 4 Dec 2026|L3|Session 3');
+  });
+
+  test('accepts {sessionFileName} as an alias', () => {
+    expect(renderCaption('Task: {sessionFileName}', sampleCaptionValues)).toBe('Task: Session 3');
+  });
+
+  test('leaves unknown placeholders untouched', () => {
+    expect(renderCaption('{course} {unknown}', sampleCaptionValues)).toBe('Python {unknown}');
+  });
+
+  test('{date} uses the previous occurrence when it is closer', () => {
+    const sunday: Group = { day: 'sunday', time: clockTime(15, 0), course: 'Web', rawCell: 'Web' };
+    expect(renderCaption('{date}', captionValues(sunday, task, tuesday))).toBe('Sun 29 Nov 2026');
+  });
+});
+
+describe('recipient number', () => {
+  test('normalizes spaces, dashes and a leading plus', () => {
+    expect(normalizeRecipientNumber('+20 10-1234 5678')).toBe('201012345678');
+  });
+
+  test('normalizes a leading 00', () => {
+    expect(normalizeRecipientNumber('00201012345678')).toBe('201012345678');
+  });
+
+  test('accepts a valid international number', () => {
+    expect(validateRecipientNumber('201012345678')).toBeNull();
+  });
+
+  test.each(['', '01012345678', '20abc', '201234', '2012345678901234'])('rejects %j', (n) => {
+    expect(validateRecipientNumber(n)).not.toBeNull();
+  });
+});
+
+describe('bestFolderMatch', () => {
+  const folders = ['Mobile App', 'Python', 'Robotics', 'Scratch', 'Web Development'];
+
+  test.each([
+    ['python', 1],
+    ['Mobil App', 0],
+    ['Web', 4],
+    ['Robot', 2],
+    ['Scratch L3', 3],
+  ])('%s → index %i', (course, index) => {
+    expect(bestFolderMatch(course, folders)).toBe(index);
+  });
+
+  test('returns null when nothing is similar', () => {
+    expect(bestFolderMatch('Chemistry', folders)).toBeNull();
+  });
+
+  test('returns null for empty input or no folders', () => {
+    expect(bestFolderMatch('', folders)).toBeNull();
+    expect(bestFolderMatch('Python', [])).toBeNull();
+  });
+
+  const real = ['AI', 'C++', 'ESS - Spike Essential', 'Lego', 'Mobile App', 'Python', 'Robot', 'Scratch', 'Spike Prime', 'Web', 'Wedo'];
+  test.each([
+    ['Robot Low', 'Robot'],
+    ['Mobil App', 'Mobile App'],
+    ['MOBIL APP', 'Mobile App'],
+    ['python', 'Python'],
+    ['SCRATCH', 'Scratch'],
+    ['web', 'Web'],
+    ['wedo', 'Wedo'],
+    ['Lego', 'Lego'],
+    ['ESS', 'ESS - Spike Essential'],
+    ['AI', 'AI'],
+    ['Ai', 'AI'],
+  ])('real folders: %s → %s', (course, folder) => {
+    const i = bestFolderMatch(course, real);
+    expect(i === null ? null : real[i]).toBe(folder);
+  });
+
+  test('courses without content are not force-matched', () => {
+    expect(bestFolderMatch('icdl', real)).toBeNull();
+    expect(bestFolderMatch('Cyber', real)).toBeNull();
+  });
+});
+
+describe('findTask', () => {
+  const catalog: TaskCatalog = {
+    name: 'Tasks',
+    generatedAt: new Date(0),
+    courses: [{ name: 'Python', levels: [{ name: 'L3', sessions: [task.session] }] }],
+  };
+
+  test('finds a session by its relative path', () => {
+    expect(findTask(catalog, 'Python/L3/Session 3.pdf')?.session.name).toBe('Session 3.pdf');
+  });
+
+  test('returns null for an unknown path', () => {
+    expect(findTask(catalog, 'Python/L3/Session 9.pdf')).toBeNull();
+  });
+});
+
+describe('history', () => {
+  const a = 'friday|10:00 AM|Python';
+  const b = 'monday|3:00 PM|Web';
+  const entries = [
+    entry(1, a, 'Python/L1/S1.pdf', new Date(2026, 11, 1)),
+    entry(2, a, 'Python/L1/S2.pdf', new Date(2026, 11, 8)),
+    entry(3, b, 'Web/L1/S1.pdf', new Date(2026, 11, 2)),
+    entry(4, a, 'Python/L1/S1.pdf', new Date(2026, 11, 9)),
+  ];
+
+  test('latestPerGroup keeps the newest entry of each group', () => {
+    const latest = latestPerGroup(entries);
+    expect(latest.get(a)?.id).toBe(4);
+    expect(latest.get(b)?.id).toBe(3);
+  });
+
+  test('sentFilesForGroup keeps the newest date per file of one group', () => {
+    const sent = sentFilesForGroup(entries, a);
+    expect([...sent.keys()].sort()).toEqual(['Python/L1/S1.pdf', 'Python/L1/S2.pdf']);
+    expect(sent.get('Python/L1/S1.pdf')).toEqual(new Date(2026, 11, 9));
+  });
+
+  test('filters by group and course', () => {
+    expect(entries.filter((e) => matchesFilter({ groupKey: b, course: null }, e)).map((e) => e.id)).toEqual([3]);
+    expect(entries.filter((e) => matchesFilter({ groupKey: null, course: 'Web' }, e))).toEqual([]);
+  });
+
+  test('CSV has a BOM, CRLF rows and quoted fields', () => {
+    const csv = buildHistoryCsv([{ ...entries[0]!, caption: 'Line 1\n"quoted"' }]);
+    expect(csv.startsWith('﻿id,group,')).toBe(true);
+    expect(csv).toContain('"Line 1\n""quoted"""');
+    expect(csv.endsWith('\r\n')).toBe(true);
+  });
+
+  test('CSV neutralises formula injection', () => {
+    const csv = buildHistoryCsv([{ ...entries[0]!, caption: '=HYPERLINK("x")' }]);
+    expect(csv).toContain(`"'=HYPERLINK(""x"")"`);
+  });
+});
+
+describe('buildMyGroups', () => {
+  const web: Group = { day: 'monday', time: clockTime(15, 0), course: 'Web', rawCell: 'Web' };
+  const early: Group = { day: 'friday', time: clockTime(9, 0), course: 'Scratch', rawCell: 'Scratch' };
+  const schedule: ParsedSchedule = new Map([['Mahmoud Asal', [python, web, early]]]);
+  const friday = new Date(2026, 11, 4, 8);
+
+  test('puts today first, sorted by time', () => {
+    const result = buildMyGroups(schedule, 'mahmoud  asal', [], friday);
+    expect(result.ok && result.value.todayGroups.map((g) => g.group.course)).toEqual(['Scratch', 'Python']);
+    expect(result.ok && result.value.otherDays.map((d) => d.day)).toEqual(['monday']);
+  });
+
+  test('attaches the last sent task', () => {
+    const sent = entry(1, 'friday|10:00 AM|Python', 'Python/L1/S1.pdf', new Date(2026, 11, 1));
+    const result = buildMyGroups(schedule, 'Mahmoud Asal', [sent], friday);
+    expect(result.ok && result.value.todayGroups[1]!.lastSent?.id).toBe(1);
+  });
+
+  test('asks for a name when none is set', () => {
+    const result = buildMyGroups(schedule, null, [], friday);
+    expect(!result.ok && result.failure.kind).toBe('validation');
+  });
+
+  test('reports a name that is not in the schedule', () => {
+    const result = buildMyGroups(schedule, 'Someone', [], friday);
+    expect(!result.ok && result.failure.message).toContain('"Someone"');
+  });
+
+  test('findGroup looks a group up by key', () => {
+    expect(findGroup(schedule, 'Mahmoud Asal', 'monday|3:00 PM|Web')).toBe(web);
+    expect(findGroup(schedule, 'Mahmoud Asal', 'monday|4:00 PM|Web')).toBeNull();
+  });
+});

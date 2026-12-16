@@ -1,8 +1,12 @@
 # Task Sender
 
-Android app for instructors to send session task PDFs to class groups
-through **one WhatsApp number** (the group admin/assistant who forwards
-them). Everything stays on the device: no accounts, no cloud.
+Installable web app (PWA) for instructors to send session task PDFs to
+class groups through **one WhatsApp number** (the group admin/assistant
+who forwards them). Works on **iPhone and Android**, offline too. History
+stays on the phone: no accounts.
+
+The app is hosted on **GitHub Pages**. Instructors open the link once and
+add it to their home screen.
 
 ## How it works
 
@@ -11,47 +15,97 @@ them). Everything stays on the device: no accounts, no cloud.
 2. Tap a group → pick **Course → Level → Session PDF**. The course folder
    closest to the group's course name is pre-selected. PDFs already sent to
    that group show **Sent ✓ date**.
-3. **Preview & send** shows the file, recipient and an editable caption.
-   *Send* opens WhatsApp on the recipient's chat with the PDF and caption
-   attached; you press send in WhatsApp.
-4. Back in the app, answer **Did you send it?** Yes → saved to History.
+3. **Preview & send** shows the file and an editable caption. *Send via
+   WhatsApp* opens the phone's share sheet with the PDF: pick WhatsApp, then
+   the recipient's chat. The caption is also copied, so you can paste it if
+   WhatsApp drops it.
+4. A task video (same name as the PDF) is sent right after: tap *Send the
+   video* and pick the same chat.
+5. Back in the app, answer **Did you send it?** Yes → saved to History.
 
-If WhatsApp ignores the direct-chat request, the app falls back to
-WhatsApp's own chat picker and tells you. *Pick the chat myself* does that
-on purpose.
+> A web page can't open a specific WhatsApp chat with a file attached (the
+> old Android app could). Sharing through the share sheet is the closest
+> thing on both iPhone and Android. On a desktop browser without file
+> sharing, the app offers *Save the PDF* + *Open the chat* instead.
 
-## Setup on the phone
+## For instructors: install
 
-The first-launch wizard asks for:
-
-| Step | What |
+| Phone | Steps |
 |---|---|
-| Tasks | **Download from Google Drive** (recommended): paste the shared tasks folder link; the app downloads it once into its own storage and sends from the phone, even offline. Or pick a folder already on the phone. |
-| Schedule | A **Google Sheets link** (recommended; refreshed the first time you open the app each day) or an imported `.xlsx` file. |
-| Instructor | Your name as written in the sheet. |
-| Recipient number | International format, digits only, e.g. `201012345678`. |
-| WhatsApp app | WhatsApp or WhatsApp Business (only installed ones are shown). |
+| iPhone | Open the link in **Safari** → Share button → **Add to Home Screen**. |
+| Android | Open the link in **Chrome** → **Install** (or menu ⋮ → *Install app*). |
 
-You can change all of these later in **Settings**, along with the caption
-template and the theme.
+The first launch asks for your name (from the schedule) and the recipient
+number. Change them, the caption template and the theme in **Settings**.
+**Settings → Save all PDFs for offline use** downloads every PDF once;
+otherwise each file is kept after its first send.
+
+On iPhone, keep using the home-screen app: Safari may clear a website's
+data (your history) after 7 days without a visit, but not an installed
+app's. **History → Export** saves a CSV backup.
+
+## How content gets into the app
+
+Browsers can't download from Google Drive / Sheets links directly (no
+CORS), so the content is fetched **at build time** and published with the
+app:
+
+```
+Google Drive tasks folder ─┐
+                           ├─ npm run content ─► public/content/ ─► GitHub Pages
+Schedule sheet (.xlsx) ────┘   (scripts/build-content.ts)
+```
+
+* `content/tasks/<Course>/<Level>/<file>`: the PDFs and task videos.
+* `content/tasks.json`: the task tree, with a content hash per file so
+  phones re-download only changed files.
+* `content/schedule.json`: each instructor's regular groups. **The .xlsx
+  itself is never published**, only the parsed groups (name, day, time,
+  course).
+
+The GitHub Actions workflow (`.github/workflows/deploy.yml`) does this on
+every push to `main`, **every morning at 05:00 Cairo time**, and on demand.
+After changing the tasks or the schedule, run it now from **Actions →
+Deploy → Run workflow**. If Drive or Sheets can't be read, the build fails
+and the previous version stays online.
+
+The Discovery Drive folder and schedule links are built in as defaults
+(`scripts/build-content.ts`). If either moves, set the repository variables
+`TASKS_DRIVE_LINK` / `SCHEDULE_SHEET_LINK` (Settings → Secrets and
+variables → Actions → Variables). Both must be shared **Anyone with the
+link → Viewer**.
+
+> **Privacy:** the published site is public to anyone with its URL (it is
+> marked `noindex`, so search engines skip it). That matches the "anyone
+> with the link" sharing of the Drive folder and sheet today.
+
+### One-time GitHub setup
+
+1. Repository **Settings → Pages → Build and deployment → Source: GitHub
+   Actions**.
+2. Push to `main` (or run the workflow). The site appears at
+   `https://<user>.github.io/<repo>/`.
+
+GitHub limits: 1 GB per site and 100 MB per file (the build skips files
+over 95 MB). The current content is about 275 MB. Scheduled workflows
+pause after 60 days without commits; re-enable them under Actions.
 
 ### Expected folder structure
 
 ```
-Tasks/                 ← pick this folder
+Discovery Tasks/            ← the shared Drive folder
   Python/
-    L1/
-      Session 1.pdf
-      Session 2.pdf
-      Session 10.pdf
-    L2/ …
-  Robotics/
-    L1/ …
+    L1 - Basic/
+      Session 1 - Task.pdf
+      Session 10 - Task.pdf
+  Scratch/
+    L1 - Basic/
+      Task 1.pdf
+      Task 1.mp4            ← sent right after Task 1.pdf
 ```
 
-Only `.pdf` files are listed. Sessions are sorted naturally (2 before 10).
-Folders are read lazily and cached; use **Rescan** (↻) in the picker after
-adding files.
+Only `.pdf` files (and videos next to them) are used. Sessions are sorted
+naturally (2 before 10).
 
 ### Building the tasks folder from the content tree
 
@@ -60,54 +114,17 @@ The original `Discovery Content 2025` tree mixes slides, code and kit files.
 summaries, task/homework sheets, parent summaries) into a clean
 `Discovery Tasks` folder with consistent names, plus a `MAP.csv`
 (new path → original path). The original is never modified. By default
-`Programming Content/` and `AI/` are included; pass `--only ""` to add Kits
-and Robot. Solution / answer-key PDFs are never copied.
-
-From a copy of the content on the PC (recommended — the PC copy is newest):
+`Programming Content/`, `AI/` and `CyberSecurity/` are included; pass `--only ""` to add Kits
+and Robot. Solution / answer-key PDFs are never copied. PowerPoint task sheets (Cyber
+Security) are converted to PDF during a `local` build, which needs Microsoft
+PowerPoint on Windows. The tool copies the Scratch task videos automatically.
 
 ```bash
 python tool/build_tasks_folder.py local "Discovery Content 2025" out/"Discovery Tasks"
-adb shell rm -rf "/sdcard/Discovery Tasks"
-adb push out/"Discovery Tasks" /sdcard/
 ```
 
-Then tap **Rescan** (↻) in the app's task picker. When the content changes,
-rerun these steps; to map a new folder layout, add a rule to `RULES`.
-
-**Task videos:** a video with the same name next to a PDF
-(`Scratch/L1 - Basic/Task 1.pdf` + `Task 1.mp4`) is sent right after the
-PDF: WhatsApp opens for the PDF, and when you come back it opens again for
-the video (WhatsApp's direct-to-chat share ignores multi-file shares). The
-picker shows "+ video" on those sessions.
-The tool copies the Scratch task videos automatically.
-
-Resulting layout, e.g. `Python/L4 - Problem Solving/Session 3 - Task.pdf`,
-`Web/L1 - HTML/Session 2 - Summary.pdf`, `C++/L2/Task 4.pdf`.
-
-### Tasks on Google Drive
-
-1. Upload the `Discovery Tasks` folder (Course / Level / Session.pdf) to
-   Google Drive and share it: **General access → Anyone with the link**.
-2. In the app: onboarding step **Get the tasks → Download from Google Drive**
-   (or **Settings → Tasks → Change**) and paste the folder link.
-3. The app reads the folder through Google's public folder view (no sign-in,
-   no API key) and downloads every PDF into private app storage. When the
-   content on Drive changes, use **Settings → Tasks → Update from Google
-   Drive**; the old copy is kept until the new one is complete.
-
-A link to a `.zip` of the folder also works (`tool/build_tasks_folder.py
-local … --zip` builds one). The Discovery tasks folder and schedule sheet
-links are built in as defaults (`lib/core/config/app_config.dart`), so
-instructors just tap **Continue**. If either moves, rebuild with
-`--dart-define=TASKS_DRIVE_LINK=<link> --dart-define=SCHEDULE_SHEET_LINK=<link>`.
-
-### Online schedule (Google Sheets)
-
-Share the sheet with **Anyone with the link → Viewer** and paste its link in
-onboarding or **Settings → Schedule**. The app downloads it as `.xlsx` the
-first time it is opened each day (pull down on My Groups to refresh now).
-If the download fails — offline, sheet no longer shared — the last saved
-copy is used and a banner says so. Importing a file stops the daily update.
+Then upload `out/Discovery Tasks` to the shared Drive folder and run the
+Deploy workflow. To map a new folder layout, add a rule to `RULES`.
 
 ### Schedule sheet rules
 
@@ -137,43 +154,41 @@ is today, otherwise the closer of the previous or next occurrence.
 
 ## Development
 
+Requires Node.js 24+ (runs the TypeScript build script natively).
+
 ```bash
-flutter pub get
-flutter analyze
-flutter test
-flutter run            # with an Android device connected
+npm install
+npm run content          # download tasks + schedule into public/content/
+npm run dev              # http://localhost:5173
+npm test
+npm run build            # → dist/  (npm run preview to try the service worker)
+```
+
+`npm run content` also takes local sources, handy offline:
+
+```bash
+npm run content -- --tasks-dir "out/Discovery Tasks" --schedule-file test/fixtures/schedule.xlsx
 ```
 
 To test the parser against the real sheet, put it at
-`test/fixtures/schedule.xlsx`. Those tests are skipped while the file is
-missing.
+`test/fixtures/schedule.xlsx` (git-ignored). Those tests are skipped
+while the file is missing.
 
 ### Architecture
 
-Feature-first clean architecture (`data / domain / presentation`) with
-Cubits (`flutter_bloc`), `get_it` for DI (`lib/core/di/injection.dart`),
-`sqflite` for history and `shared_preferences` for settings. There is no
-code generation. Folder access and WhatsApp sharing use a Kotlin method
-channel (`android/app/src/main/kotlin/.../NativeBridge.kt`):
+Vite + TypeScript, no UI framework, no runtime dependencies. Feature-first
+layers (`features/<name>/{domain,data,presentation}`), shared code in
+`src/core/`, wiring in `src/app/services.ts`.
 
-* SAF `ACTION_OPEN_DOCUMENT_TREE` with a persisted read permission.
-* The PDF is copied to the app cache and shared through a `FileProvider`
-  with `ACTION_SEND`, `setPackage`, and the `jid` extra.
+* **domain**: pure logic (schedule grouping, folder matching, captions,
+  history), no DOM.
+* **data**: published content (`fetch` + validation), `localStorage`
+  (settings, history), Web Share API, the build-time schedule parser.
+  Failures are returned as typed `Result` values.
+* **presentation**: pages built with a tiny `h()` DOM helper
+  (`src/ui/`), hash routing (`#/history`).
+* `public/sw.js`: service worker for offline use (cached app shell,
+  schedule and task files).
 
-## Release APK
-
-1. Change `applicationId` in `android/app/build.gradle.kts` (currently
-   `com.example.task_sender`).
-2. Create a keystore and add a release `signingConfig`. See
-   <https://docs.flutter.dev/deployment/android#sign-the-app>. Don't
-   commit the keystore or its passwords.
-3. Build:
-
-```bash
-flutter build apk --release
-# → build/app/outputs/flutter-apk/app-release.apk
-```
-
-> **Windows note:** if the project and the pub cache are on different
-> drives, Kotlin incremental compilation fails. `android/gradle.properties`
-> sets `kotlin.incremental=false` to avoid this.
+SheetJS (`xlsx`, from its official CDN; the npm registry copy is outdated)
+is a build-time dependency only and is never shipped to phones.

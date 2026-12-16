@@ -1,0 +1,59 @@
+# Builds the web app with the latest tasks (Google Drive) and schedule
+# (Google Sheets) and publishes it to GitHub Pages.
+#
+# Runs on every push to main, every morning, and on demand
+# (Actions → Deploy → Run workflow) after the tasks or schedule change.
+# If Drive or Sheets can't be read, the build fails and the last good
+# version stays online.
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '0 3 * * *' # 05:00 Cairo time
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - name: Download tasks and schedule
+        run: npm run content
+        env:
+          # Optional repository variables (Settings → Secrets and variables →
+          # Actions → Variables). Empty = the built-in Discovery links.
+          TASKS_DRIVE_LINK: ${{ vars.TASKS_DRIVE_LINK }}
+          SCHEDULE_SHEET_LINK: ${{ vars.SCHEDULE_SHEET_LINK }}
+      - run: npm run build
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
