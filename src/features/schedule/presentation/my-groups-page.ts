@@ -2,12 +2,12 @@ import { getMyGroups, type MyGroupsView } from '../../../app/services.ts';
 import { clockLabel } from '../../../core/utils/clock-time.ts';
 import { shortDateLabel, timeLabel } from '../../../core/utils/date-labels.ts';
 import { withoutPdfExtension } from '../../../core/utils/file-names.ts';
-import { dayLabel } from '../../../core/utils/schedule-day.ts';
+import { dayLabel, dayShortLabel, type ScheduleDay } from '../../../core/utils/schedule-day.ts';
 import { appBar, iconButton, loadingView, messageView, spinner } from '../../../ui/components.ts';
 import { h, icon, mount } from '../../../ui/dom.ts';
 import { navigate, path } from '../../../ui/router.ts';
 import { groupKey } from '../domain/group.ts';
-import { isEmptyMyGroups, type GroupOverview } from '../domain/my-groups.ts';
+import { groupsOn, isEmptyMyGroups, type GroupOverview } from '../domain/my-groups.ts';
 
 export function myGroupsPage(): HTMLElement {
   const body = h('main', { class: 'content' }, loadingView());
@@ -58,6 +58,13 @@ export function myGroupsPage(): HTMLElement {
   return page;
 }
 
+/**
+ * The day picked in the day bar. Kept while the app is open (going to a
+ * group and back keeps it) but only for the calendar day it was picked on,
+ * so the app always opens on today.
+ */
+let picked: { day: ScheduleDay; on: string } | null = null;
+
 function render({ groups, schedule }: MyGroupsView): HTMLElement {
   if (isEmptyMyGroups(groups)) {
     return messageView({
@@ -67,10 +74,56 @@ function render({ groups, schedule }: MyGroupsView): HTMLElement {
       action: { label: 'Open settings', onClick: () => navigate('/settings') },
     });
   }
+  const todayKey = new Date().toDateString();
+  let selected = picked?.on === todayKey ? picked.day : groups.today;
+
+  const dayBar = h('div', { class: 'day-bar', role: 'tablist', 'aria-label': 'Day' });
+  const list = h('div', { class: 'day-view', role: 'tabpanel' });
+
+  const show = () => {
+    mount(
+      dayBar,
+      groups.days.map(({ day, groups: dayGroups }) =>
+        h(
+          'button',
+          {
+            type: 'button',
+            role: 'tab',
+            'aria-selected': String(day === selected),
+            'aria-label': `${dayLabel(day)}${dayGroups.length === 0 ? ', no classes' : `, ${dayGroups.length} classes`}`,
+            class: `day-chip${day === selected ? ' day-chip--selected' : ''}${day === groups.today ? ' day-chip--today' : ''}`,
+            onclick: () => {
+              selected = day;
+              picked = { day, on: todayKey };
+              show();
+            },
+          },
+          h('span', null, dayShortLabel(day)),
+          h('span', { class: `day-chip__dot${dayGroups.length === 0 ? ' day-chip__dot--empty' : ''}` }),
+        ),
+      ),
+    );
+    const dayGroups = groupsOn(groups, selected);
+    mount(
+      list,
+      h(
+        'h2',
+        { class: `day-header${selected === groups.today ? ' day-header--today' : ''}` },
+        selected === groups.today ? `Today · ${dayLabel(selected)}` : dayLabel(selected),
+      ),
+      dayGroups.length === 0
+        ? h('p', { class: 'muted inset' }, selected === groups.today ? 'No classes today.' : `No classes on ${dayLabel(selected)}.`)
+        : h('div', { class: 'card group-list' }, dayGroups.map(groupRow)),
+    );
+  };
+  show();
+
   const updated = `${shortDateLabel(schedule.generatedAt)} ${timeLabel(schedule.generatedAt)}`;
   return h(
     'div',
     null,
+    dayBar,
+    list,
     schedule.offline
       ? h(
           'div',
@@ -79,22 +132,15 @@ function render({ groups, schedule }: MyGroupsView): HTMLElement {
           h('span', null, `You're offline. Showing the schedule from ${updated}.`),
         )
       : h('p', { class: 'sync-note' }, `Schedule updated ${updated}`),
-    h('h2', { class: 'day-header day-header--today' }, `Today · ${dayLabel(groups.today)}`),
-    groups.todayGroups.length === 0 && h('p', { class: 'muted inset' }, 'No classes today.'),
-    groups.todayGroups.map((g) => groupCard(g, true)),
-    groups.otherDays.map(({ day, groups: list }) => [
-      h('h2', { class: 'day-header' }, dayLabel(day)),
-      list.map((g) => groupCard(g, false)),
-    ]),
   );
 }
 
-function groupCard({ group, lastSent }: GroupOverview, today: boolean): HTMLElement {
+function groupRow({ group, lastSent }: GroupOverview): HTMLElement {
   return h(
     'button',
     {
       type: 'button',
-      class: `card group-card${today ? ' group-card--today' : ''}`,
+      class: 'group-card',
       onclick: () => navigate(path('group', groupKey(group))),
     },
     h('span', { class: 'group-card__time' }, clockLabel(group.time)),

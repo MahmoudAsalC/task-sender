@@ -294,27 +294,81 @@ p {
   color: var(--primary);
 }
 
+/* Day picker: seven equal buttons that fit a 320px-wide phone. */
+.day-bar {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+  padding: 16px 16px 4px;
+}
+
+.day-chip {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-height: 56px;
+  padding: 8px 0;
+  border: 1px solid var(--outline);
+  border-radius: 14px;
+  background: var(--surface-card);
+  color: var(--muted);
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.day-chip--today {
+  color: var(--primary);
+  border-color: var(--primary);
+}
+
+.day-chip--selected {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--on-primary);
+}
+
+.day-chip__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.day-chip__dot--empty {
+  visibility: hidden;
+}
+
+.group-list {
+  margin: 0 16px;
+  overflow: hidden;
+}
+
 .group-card {
   display: flex;
   align-items: center;
   gap: 12px;
-  width: calc(100% - 32px);
-  margin: 0 16px 8px;
+  width: 100%;
+  min-height: 72px;
   padding: 14px 12px 14px 16px;
+  border: 0;
+  background: transparent;
   text-align: start;
 }
 
-.group-card--today {
-  background: var(--primary-container);
-  color: var(--on-primary-container);
-  border-color: transparent;
+.group-card + .group-card {
+  border-top: 1px solid var(--outline);
+}
+
+.group-card:active {
+  background: var(--surface-sunken);
 }
 
 .group-card__time {
-  width: 76px;
+  width: 84px;
   flex: none;
-  font-weight: 600;
-  font-size: 0.875rem;
+  font-weight: 700;
+  font-size: 1rem;
   font-variant-numeric: tabular-nums;
 }
 

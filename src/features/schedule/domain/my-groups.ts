@@ -9,16 +9,23 @@ export interface GroupOverview {
   readonly lastSent: HistoryEntry | null;
 }
 
-export interface MyGroups {
-  readonly today: ScheduleDay;
-  /** Today's groups, by time. */
-  readonly todayGroups: readonly GroupOverview[];
-  /** The other days in Fri → Thu order, each by time. Days without groups are omitted. */
-  readonly otherDays: readonly { readonly day: ScheduleDay; readonly groups: readonly GroupOverview[] }[];
+export interface DayGroups {
+  readonly day: ScheduleDay;
+  /** The day's groups, by time. Empty on a day without classes. */
+  readonly groups: readonly GroupOverview[];
 }
 
-export const isEmptyMyGroups = (g: MyGroups): boolean =>
-  g.todayGroups.length === 0 && g.otherDays.length === 0;
+export interface MyGroups {
+  readonly today: ScheduleDay;
+  /** Every day of the teaching week in Fri → Thu order, for the day picker. */
+  readonly days: readonly DayGroups[];
+}
+
+export const isEmptyMyGroups = (g: MyGroups): boolean => g.days.every((d) => d.groups.length === 0);
+
+/** The groups of one day. */
+export const groupsOn = (g: MyGroups, day: ScheduleDay): readonly GroupOverview[] =>
+  g.days.find((d) => d.day === day)?.groups ?? [];
 
 /** The selected instructor's groups with their last sent task. */
 export function buildMyGroups(
@@ -41,13 +48,9 @@ export function buildMyGroups(
   }
   for (const list of byDay.values()) list.sort((a, b) => compareClockTime(a.group.time, b.group.time));
 
-  const today = dayFromDate(now);
   return ok({
-    today,
-    todayGroups: byDay.get(today) ?? [],
-    otherDays: scheduleDays
-      .filter((d) => d !== today && byDay.has(d))
-      .map((day) => ({ day, groups: byDay.get(day)! })),
+    today: dayFromDate(now),
+    days: scheduleDays.map((day) => ({ day, groups: byDay.get(day) ?? [] })),
   });
 }
 

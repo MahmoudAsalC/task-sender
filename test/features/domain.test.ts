@@ -9,7 +9,12 @@ import {
   type HistoryEntry,
 } from '../../src/features/history/domain/history.ts';
 import type { Group, ParsedSchedule } from '../../src/features/schedule/domain/group.ts';
-import { buildMyGroups, findGroup } from '../../src/features/schedule/domain/my-groups.ts';
+import {
+  buildMyGroups,
+  findGroup,
+  groupsOn,
+  isEmptyMyGroups,
+} from '../../src/features/schedule/domain/my-groups.ts';
 import {
   captionValues,
   defaultCaptionTemplate,
@@ -196,16 +201,41 @@ describe('buildMyGroups', () => {
   const schedule: ParsedSchedule = new Map([['Mahmoud Asal', [python, web, early]]]);
   const friday = new Date(2026, 11, 4, 8);
 
-  test('puts today first, sorted by time', () => {
-    const result = buildMyGroups(schedule, 'mahmoud  asal', [], friday);
-    expect(result.ok && result.value.todayGroups.map((g) => g.group.course)).toEqual(['Scratch', 'Python']);
-    expect(result.ok && result.value.otherDays.map((d) => d.day)).toEqual(['monday']);
+  const build = (history: HistoryEntry[] = [], now = friday) => {
+    const result = buildMyGroups(schedule, 'mahmoud  asal', history, now);
+    if (!result.ok) throw new Error(result.failure.message);
+    return result.value;
+  };
+
+  test('knows which day is today', () => {
+    expect(build().today).toBe('friday');
+    expect(build([], new Date(2026, 11, 2)).today).toBe('wednesday');
+  });
+
+  test('lists all seven days in Fri → Thu order for the day picker', () => {
+    expect(build().days.map((d) => d.day)).toEqual([
+      'friday', 'saturday', 'sunday', 'monday', 'tuesday', 'wednesday', 'thursday',
+    ]);
+  });
+
+  test('sorts each day by time', () => {
+    expect(groupsOn(build(), 'friday').map((g) => g.group.course)).toEqual(['Scratch', 'Python']);
+  });
+
+  test('gives days without classes an empty list', () => {
+    expect(groupsOn(build(), 'sunday')).toEqual([]);
+    expect(groupsOn(build(), 'monday').map((g) => g.group.course)).toEqual(['Web']);
   });
 
   test('attaches the last sent task', () => {
     const sent = entry(1, 'friday|10:00 AM|Python', 'Python/L1/S1.pdf', new Date(2026, 11, 1));
-    const result = buildMyGroups(schedule, 'Mahmoud Asal', [sent], friday);
-    expect(result.ok && result.value.todayGroups[1]!.lastSent?.id).toBe(1);
+    expect(groupsOn(build([sent]), 'friday')[1]!.lastSent?.id).toBe(1);
+  });
+
+  test('is empty only when no day has classes', () => {
+    expect(isEmptyMyGroups(build())).toBe(false);
+    const none = buildMyGroups(new Map([['X', []]]), 'X', [], friday);
+    expect(none.ok && isEmptyMyGroups(none.value)).toBe(true);
   });
 
   test('asks for a name when none is set', () => {
