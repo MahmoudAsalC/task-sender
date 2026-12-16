@@ -4,9 +4,8 @@ from the messy "Discovery Content 2025" content tree.
 Only send-ready PDFs (parent summaries, homework/tasks, session summaries)
 are copied, plus the Scratch task videos, which are saved next to their PDF
 with the same name ("Task 1.pdf" + "Task 1.mp4") so the app sends them
-together. PowerPoint task sheets (Cyber Security) are converted to PDF with
-Microsoft PowerPoint in "local" mode; "phone" mode skips them.
-The original folder is never modified.
+together. Only PDFs are used: PowerPoint files are ignored, so export a
+deck to PDF to include it. The original folder is never modified.
 
 Two modes:
 
@@ -42,7 +41,6 @@ import shutil
 import sys
 
 N = r"(\d+)"
-PP = r"(?:pdf|pptx)"  # a PDF, or a PowerPoint file converted to PDF
 
 # Order matters: the first matching rule wins. A rule with course None
 # explicitly skips the file.
@@ -53,45 +51,44 @@ RULES = [
     (r"CSS Basic  \(LEVEL 2\)/S5/Task/", None, None, None),  # misplaced HTML file
 
     # ---- AI track (top-level "AI/", lvl1 … lvl7) -----------------------
-    # Slides and task sheets come as PDF and/or PowerPoint (PP): a PDF wins,
-    # otherwise the PowerPoint is converted. Solutions are never copied.
+    # Only PDFs are used (export PowerPoint decks to PDF). Solutions are
+    # never copied.
     # Task rules come before summary rules: "L3_S1_..." would match both.
-    (r"[_ ]Solutions?\.(?:pdf|pptx)$", None, None, None),
-    (rf"^\./AI/lvl1/Level1_Session{N}_Task\.{PP}$",
+    (r"[_ ]Solutions?\.pdf$", None, None, None),
+    (rf"^\./AI/lvl1/Level1_Session{N}_Task\.pdf$",
      "AI", "L1 - Python Basics", "Session {1} - Task"),
-    (rf"^\./AI/lvl2/Level2_Session{N}_Task\.{PP}$",
+    (rf"^\./AI/lvl2/Level2_Session{N}_Task\.pdf$",
      "AI", "L2 - Python OOP", "Session {1} - Task"),
-    (rf"^\./AI/lvl2/Level2_Session{N}\.{PP}$",
+    (rf"^\./AI/lvl2/Level2_Session{N}\.pdf$",
      "AI", "L2 - Python OOP", "Session {1} - Summary"),
-    (rf"^\./AI/lvl3/L3_S{N}_Tasks?\.{PP}$",
+    (rf"^\./AI/lvl3/L3_S{N}_Tasks?\.pdf$",
      "AI", "L3 - Statistics", "Session {1} - Task"),
-    (rf"^\./AI/lvl3/L3_S{N}_[^/]+\.{PP}$",
+    (rf"^\./AI/lvl3/L3_S{N}_[^/]+\.pdf$",
      "AI", "L3 - Statistics", "Session {1} - Summary"),
-    (rf"^\./AI/lvl4/Session{N}_Task\.{PP}$",
+    (rf"^\./AI/lvl4/Session{N}_Task\.pdf$",
      "AI", "L4 - NumPy", "Session {1} - Task"),
-    (rf"^\./AI/lvl4/Level4_NumPy_Session{N}_[^/]+\.{PP}$",
+    (rf"^\./AI/lvl4/Level4_NumPy_Session{N}_[^/]+\.pdf$",
      "AI", "L4 - NumPy", "Session {1} - Summary"),
-    (rf"^\./AI/lvl5/L5_S{N}_Task\.{PP}$",
+    (rf"^\./AI/lvl5/L5_S{N}_Task\.pdf$",
      "AI", "L5 - Pandas", "Session {1} - Task"),
-    (rf"^\./AI/lvl5/L5_S{N}_[^/]+\.{PP}$",
+    (rf"^\./AI/lvl5/L5_S{N}_[^/]+\.pdf$",
      "AI", "L5 - Pandas", "Session {1} - Summary"),
-    (rf"^\./AI/lvl6/Level6_ML_Session{N}_Task\.{PP}$",
+    (rf"^\./AI/lvl6/Level6_ML_Session{N}_Task\.pdf$",
      "AI", "L6 - ML Foundations", "Session {1} - Task"),
-    (rf"^\./AI/lvl6/Level6_ML_Session{N}_[^/]+\.{PP}$",
+    (rf"^\./AI/lvl6/Level6_ML_Session{N}_[^/]+\.pdf$",
      "AI", "L6 - ML Foundations", "Session {1} - Summary"),
-    (rf"^\./AI/lvl7[^/]*/Session{N}_Task\.{PP}$",
+    (rf"^\./AI/lvl7[^/]*/Session{N}_Task\.pdf$",
      "AI", "L7 - Classification", "Session {1} - Task"),
-    (rf"^\./AI/lvl7[^/]*/Level7_Classification_Session{N}_[^/]+\.{PP}$",
+    (rf"^\./AI/lvl7[^/]*/Level7_Classification_Session{N}_[^/]+\.pdf$",
      "AI", "L7 - Classification", "Session {1} - Summary"),
 
     # ---- Cyber Security (top-level "CyberSecurity/", lvl1, lvl2) -------
-    # Session summaries are PDFs. Task sheets use the exported "Task.pdf"
-    # when there is one, else a local build converts the "Task.pptx"
-    # (see CONVERT_TO_PDF). Solutions are skipped.
+    # Session summaries and exported task sheets ("... - Task.pdf").
+    # Solutions are skipped.
     (r"^\./CyberSecurity/[^/]+/Solutions/", None, None, None),
     (rf"^\./CyberSecurity/lvl{N}/Cyber Security Level \d+ [–-] Session {N} [^/]+\.pdf$",
      "Cyber Security", "L{1}", "Session {2} - Summary"),
-    (rf"^\./CyberSecurity/lvl{N}/Tasks/Session {N} - [^/]+ - Task\.(?:pdf|pptx)$",
+    (rf"^\./CyberSecurity/lvl{N}/Tasks/Session {N} - [^/]+ - Task\.pdf$",
      "Cyber Security", "L{1}", "Session {2} - Task"),
 
     # ---- Robotics -----------------------------------------------------
@@ -155,23 +152,19 @@ RULES = [
 
 DEFAULT_ONLY = ("Programming Content/", "AI/", "CyberSecurity/")
 
-# Files the tool looks at. Videos are only copied where a rule matches them
-# (Scratch task videos, sent together with their task PDF).
-INCLUDED_EXTENSIONS = (".pdf", ".mp4", ".pptx")
-
-# Source types that are converted to PDF instead of copied (the app only
-# sends PDFs). Needs Microsoft PowerPoint, so only "local" mode on Windows.
-CONVERT_TO_PDF = (".pptx",)
+# Files the tool looks at: PDFs, and videos where a rule matches them (task
+# videos, sent together with their task PDF). PowerPoint files are ignored.
+INCLUDED_EXTENSIONS = (".pdf", ".mp4")
 
 COMPILED = [(re.compile(p), c, l, s) for p, c, l, s in RULES]
 
 # The naming convention (see "NAMING RULES.md" in the content folder):
-#   <Course>/L<n> - <Level name>/Session <n> - <Task|Summary|Homework>.<pdf|pptx|mp4>
+#   <Course>/L<n> - <Level name>/Session <n> - <Task|Summary|Homework>.<pdf|mp4>
 # anywhere in the tree. Such files are copied as they are, whatever --only
 # says, and need no rule above. Solutions don't match, so they are skipped.
 CONVENTION = re.compile(
     r"(?:^\./|/)(?P<course>[^/]+)/(?P<level>L\d+(?: - [^/]+)?)/"
-    r"(?P<session>Session \d+ - (?:Task|Summary|Homework))\.(?P<ext>pdf|pptx|mp4)$"
+    r"(?P<session>Session \d+ - (?:Task|Summary|Homework))\.(?P<ext>pdf|mp4)$"
 )
 
 # Folder names that differ from the course name shown in the app.
@@ -190,8 +183,7 @@ def classify(path: str):
     m = CONVENTION.search(path)
     if m:
         course = COURSE_ALIASES.get(m["course"], m["course"])
-        ext = ".pdf" if m["ext"] == "pptx" else "." + m["ext"]
-        return course, m["level"], m["session"] + ext
+        return course, m["level"], m["session"] + "." + m["ext"]
     for regex, course, level, session in COMPILED:
         m = regex.search(path)
         if not m:
@@ -201,8 +193,6 @@ def classify(path: str):
         groups = {str(i): g for i, g in enumerate(m.groups(), start=1)}
         fmt = lambda t: tidy(re.sub(r"\{(\d+)\}", lambda x: groups[x.group(1)], t))
         ext = os.path.splitext(path)[1].lower()
-        if ext in CONVERT_TO_PDF:
-            ext = ".pdf"
         return course, fmt(level), fmt(session) + ext
     return None
 
@@ -214,8 +204,6 @@ def sh_quote(s: str) -> str:
 def map_paths(paths, only):
     """Returns [(source_path, new_relative_path)] or raises on duplicates.
 
-    A ready-made PDF wins over a PowerPoint file mapped to the same target
-    ("Task.pdf" next to "Task.pptx"); the PowerPoint is then not converted.
     [only] is a list of path prefixes; an empty string matches everything.
     """
     prefixes = tuple(only)
@@ -227,61 +215,9 @@ def map_paths(paths, only):
             continue
         rel = "/".join(target)
         if rel in seen:
-            kept = seen[rel]
-            if needs_conversion(kept) != needs_conversion(path):
-                seen[rel] = kept if needs_conversion(path) else path
-                continue
-            raise SystemExit(f"DUPLICATE target {rel}:\n  {kept}\n  {path}")
+            raise SystemExit(f"DUPLICATE target {rel}:\n  {seen[rel]}\n  {path}")
         seen[rel] = path
     return sorted(((src, rel) for rel, src in seen.items()), key=lambda m: m[0])
-
-
-def needs_conversion(src: str) -> bool:
-    return os.path.splitext(src)[1].lower() in CONVERT_TO_PDF
-
-
-# Reads "source<TAB>target" lines from the file in $env:JOBS and saves each
-# PowerPoint file as PDF (ppSaveAsPDF = 32), in one PowerPoint session.
-_PPT_TO_PDF_PS = r"""
-$ErrorActionPreference = 'Stop'
-$app = New-Object -ComObject PowerPoint.Application
-try {
-  foreach ($line in Get-Content -LiteralPath $env:JOBS -Encoding UTF8) {
-    if (-not $line) { continue }
-    $src, $dst = $line -split "`t", 2
-    # Open2007(file, ReadOnly, Untitled, WithWindow, OpenAndRepair): some
-    # exported decks only open with PowerPoint's repair.
-    $pres = $app.Presentations.Open2007($src, -1, 0, 0, -1)
-    try { $pres.SaveAs($dst, 32) } finally { $pres.Close() }
-  }
-} finally { $app.Quit() }
-"""
-
-
-def convert_to_pdf(jobs) -> None:
-    """Converts [(source.pptx, target.pdf)] with Microsoft PowerPoint."""
-    if not jobs:
-        return
-    if os.name != "nt":
-        raise SystemExit("Converting PowerPoint tasks to PDF needs Windows + PowerPoint.")
-    import subprocess
-    import tempfile
-    with tempfile.NamedTemporaryFile("w", suffix=".txt", encoding="utf-8",
-                                     delete=False) as f:
-        for src, dst in jobs:
-            f.write(f"{src}\t{dst}\n")
-        jobs_file = f.name
-    try:
-        subprocess.run(
-            ["powershell", "-NoProfile", "-NonInteractive", "-Command", _PPT_TO_PDF_PS],
-            env={**os.environ, "JOBS": jobs_file}, check=True,
-        )
-    finally:
-        os.remove(jobs_file)
-    missing = [dst for _, dst in jobs if not os.path.isfile(dst)]
-    if missing:
-        raise SystemExit("PowerPoint did not produce:\n  " + "\n  ".join(missing))
-    print(f"{len(jobs)} PowerPoint tasks converted to PDF")
 
 
 def write_map(path, mapped):
@@ -318,16 +254,10 @@ def run_local(args) -> int:
                 f"{out_root} exists and was not made by this tool; refusing to replace it."
             )
         shutil.rmtree(out_root)
-    conversions = []
     for src, rel in mapped:
         dst = os.path.join(out_root, *rel.split("/"))
         os.makedirs(os.path.dirname(dst), exist_ok=True)
-        source = os.path.join(src_root, *src[2:].split("/"))
-        if needs_conversion(src):
-            conversions.append((source, dst))
-        else:
-            shutil.copy2(source, dst)
-    convert_to_pdf(conversions)
+        shutil.copy2(os.path.join(src_root, *src[2:].split("/")), dst)
     write_map(os.path.join(out_root, "MAP.csv"), mapped)
     print(f"{len(mapped)} files copied into {out_root}")
 
@@ -347,11 +277,6 @@ def run_phone(args) -> int:
     with open(args.pdf_list, encoding="utf-8") as f:
         paths = [line.strip() for line in f if line.strip()]
     mapped = map_paths(paths, args.only)
-    # The phone cannot convert PowerPoint files; use "local" mode for those.
-    skipped = [src for src, _ in mapped if needs_conversion(src)]
-    if skipped:
-        print(f"Skipping {len(skipped)} PowerPoint files (use local mode to convert them)")
-        mapped = [(src, rel) for src, rel in mapped if not needs_conversion(src)]
 
     with open(args.out_script, "w", encoding="utf-8", newline="\n") as out:
         out.write("set -e\n")

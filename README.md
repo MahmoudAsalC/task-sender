@@ -116,9 +116,9 @@ summaries, task/homework sheets, parent summaries) into a clean
 `Discovery Tasks` folder with consistent names, plus a `MAP.csv`
 (new path → original path). The original is never modified. By default
 `Programming Content/`, `AI/` and `CyberSecurity/` are included; pass `--only ""` to add Kits
-and Robot. Solution / answer-key PDFs are never copied. PowerPoint task sheets (Cyber
-Security) are converted to PDF during a `local` build, which needs Microsoft
-PowerPoint on Windows. The tool copies the Scratch task videos automatically.
+and Robot. Solution / answer-key PDFs are never copied. Only PDFs are used:
+PowerPoint files are ignored, so export a deck to PDF to include it. The tool
+copies the Scratch task videos automatically.
 
 ```bash
 python tool/build_tasks_folder.py local "Discovery Content 2025" out/"Discovery Tasks"
@@ -128,10 +128,9 @@ Then upload `out/Discovery Tasks` to the shared Drive folder and run the
 Deploy workflow.
 
 **New content:** name it `<Course>/L<n> - <Level name>/Session <n> -
-<Task|Summary|Homework>.<pdf|pptx|mp4>` anywhere in the content tree and the
+<Task|Summary|Homework>.<pdf|mp4>` anywhere in the content tree and the
 tool copies it with no code change (see `NAMING RULES.md` in the content
 folder and `CONVENTION` in the tool). Solutions are never copied.
-PowerPoint files are opened with repair, as some exported decks need it.
 To map an older, differently named layout, add a rule to `RULES`.
 
 ### Schedule sheet rules
