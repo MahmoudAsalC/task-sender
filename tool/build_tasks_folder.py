@@ -50,46 +50,11 @@ RULES = [
     (r"_task_ans\.pdf$", None, None, None),              # answer keys
     (r"CSS Basic  \(LEVEL 2\)/S5/Task/", None, None, None),  # misplaced HTML file
 
-    # ---- AI track (top-level "AI/", lvl1 … lvl7) -----------------------
-    # Only PDFs are used (export PowerPoint decks to PDF). Solutions are
-    # never copied.
-    # Task rules come before summary rules: "L3_S1_..." would match both.
+    # Solutions / answer keys are never copied.
     (r"[_ ]Solutions?\.pdf$", None, None, None),
-    (rf"^\./AI/lvl1/Level1_Session{N}_Task\.pdf$",
-     "AI", "L1 - Python Basics", "Session {1} - Task"),
-    (rf"^\./AI/lvl2/Level2_Session{N}_Task\.pdf$",
-     "AI", "L2 - Python OOP", "Session {1} - Task"),
-    (rf"^\./AI/lvl2/Level2_Session{N}\.pdf$",
-     "AI", "L2 - Python OOP", "Session {1} - Summary"),
-    (rf"^\./AI/lvl3/L3_S{N}_Tasks?\.pdf$",
-     "AI", "L3 - Statistics", "Session {1} - Task"),
-    (rf"^\./AI/lvl3/L3_S{N}_[^/]+\.pdf$",
-     "AI", "L3 - Statistics", "Session {1} - Summary"),
-    (rf"^\./AI/lvl4/Session{N}_Task\.pdf$",
-     "AI", "L4 - NumPy", "Session {1} - Task"),
-    (rf"^\./AI/lvl4/Level4_NumPy_Session{N}_[^/]+\.pdf$",
-     "AI", "L4 - NumPy", "Session {1} - Summary"),
-    (rf"^\./AI/lvl5/L5_S{N}_Task\.pdf$",
-     "AI", "L5 - Pandas", "Session {1} - Task"),
-    (rf"^\./AI/lvl5/L5_S{N}_[^/]+\.pdf$",
-     "AI", "L5 - Pandas", "Session {1} - Summary"),
-    (rf"^\./AI/lvl6/Level6_ML_Session{N}_Task\.pdf$",
-     "AI", "L6 - ML Foundations", "Session {1} - Task"),
-    (rf"^\./AI/lvl6/Level6_ML_Session{N}_[^/]+\.pdf$",
-     "AI", "L6 - ML Foundations", "Session {1} - Summary"),
-    (rf"^\./AI/lvl7[^/]*/Session{N}_Task\.pdf$",
-     "AI", "L7 - Classification", "Session {1} - Task"),
-    (rf"^\./AI/lvl7[^/]*/Level7_Classification_Session{N}_[^/]+\.pdf$",
-     "AI", "L7 - Classification", "Session {1} - Summary"),
 
-    # ---- Cyber Security (top-level "CyberSecurity/", lvl1, lvl2) -------
-    # Session summaries and exported task sheets ("... - Task.pdf").
-    # Solutions are skipped.
-    (r"^\./CyberSecurity/[^/]+/Solutions/", None, None, None),
-    (rf"^\./CyberSecurity/lvl{N}/Cyber Security Level \d+ [–-] Session {N} [^/]+\.pdf$",
-     "Cyber Security", "L{1}", "Session {2} - Summary"),
-    (rf"^\./CyberSecurity/lvl{N}/Tasks/Session {N} - [^/]+ - Task\.pdf$",
-     "Cyber Security", "L{1}", "Session {2} - Task"),
+    # AI and Cyber Security follow the naming convention (CONVENTION below):
+    # "AI/L3 - Statistics for AI/Session 1 - Task.pdf". They need no rules.
 
     # ---- Robotics -----------------------------------------------------
     (rf"^\./robot/Level {N}/[Pp]arents/Robotics Course Level \d+ ?_Session {N}\.pdf$",
@@ -159,13 +124,17 @@ INCLUDED_EXTENSIONS = (".pdf", ".mp4")
 COMPILED = [(re.compile(p), c, l, s) for p, c, l, s in RULES]
 
 # The naming convention (see "NAMING RULES.md" in the content folder):
-#   <Course>/L<n> - <Level name>/Session <n> - <Task|Summary|Homework>.<pdf|mp4>
-# anywhere in the tree. Such files are copied as they are, whatever --only
-# says, and need no rule above. Solutions don't match, so they are skipped.
+#   <Course>/L<n> - <Level name>/Session <n> - <Task|Slides|Summary|Homework>.<pdf|mp4>
+# anywhere in the tree. Such files are copied whatever --only says, and need
+# no rule above. Solutions don't match, so they are skipped.
 CONVENTION = re.compile(
     r"(?:^\./|/)(?P<course>[^/]+)/(?P<level>L\d+(?: - [^/]+)?)/"
-    r"(?P<session>Session \d+ - (?:Task|Summary|Homework))\.(?P<ext>pdf|mp4)$"
+    r"Session (?P<n>\d+) - (?P<kind>Task|Slides|Summary|Homework)\.(?P<ext>pdf|mp4)$"
 )
+
+# Kind names that differ from what the app shows: session slides are the
+# session summary.
+KIND_ALIASES = {"Slides": "Summary"}
 
 # Folder names that differ from the course name shown in the app.
 COURSE_ALIASES = {"CyberSecurity": "Cyber Security"}
@@ -183,7 +152,8 @@ def classify(path: str):
     m = CONVENTION.search(path)
     if m:
         course = COURSE_ALIASES.get(m["course"], m["course"])
-        return course, m["level"], m["session"] + "." + m["ext"]
+        kind = KIND_ALIASES.get(m["kind"], m["kind"])
+        return course, m["level"], f"Session {m['n']} - {kind}.{m['ext']}"
     for regex, course, level, session in COMPILED:
         m = regex.search(path)
         if not m:

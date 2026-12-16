@@ -128,7 +128,7 @@ Then upload `out/Discovery Tasks` to the shared Drive folder and run the
 Deploy workflow.
 
 **New content:** name it `<Course>/L<n> - <Level name>/Session <n> -
-<Task|Summary|Homework>.<pdf|mp4>` anywhere in the content tree and the
+<Task|Slides|Summary|Homework>.<pdf|mp4>` anywhere in the content tree and the
 tool copies it with no code change (see `NAMING RULES.md` in the content
 folder and `CONVENTION` in the tool). Solutions are never copied.
 To map an older, differently named layout, add a rule to `RULES`.
