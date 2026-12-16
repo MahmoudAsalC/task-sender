@@ -42,6 +42,7 @@ import shutil
 import sys
 
 N = r"(\d+)"
+PP = r"(?:pdf|pptx)"  # a PDF, or a PowerPoint file converted to PDF
 
 # Order matters: the first matching rule wins. A rule with course None
 # explicitly skips the file.
@@ -52,23 +53,35 @@ RULES = [
     (r"CSS Basic  \(LEVEL 2\)/S5/Task/", None, None, None),  # misplaced HTML file
 
     # ---- AI track (top-level "AI/", lvl1 … lvl7) -----------------------
-    # Solutions / answer keys are never copied.
-    (r"_Solution\.pdf$", None, None, None),
-    (rf"^\./AI/lvl1/Level1_Session{N}_Task\.pdf$",
+    # Slides and task sheets come as PDF and/or PowerPoint (PP): a PDF wins,
+    # otherwise the PowerPoint is converted. Solutions are never copied.
+    # Task rules come before summary rules: "L3_S1_..." would match both.
+    (r"[_ ]Solutions?\.(?:pdf|pptx)$", None, None, None),
+    (rf"^\./AI/lvl1/Level1_Session{N}_Task\.{PP}$",
      "AI", "L1 - Python Basics", "Session {1} - Task"),
-    (rf"^\./AI/lvl2/Level2_Session{N}_Task\.pdf$",
+    (rf"^\./AI/lvl2/Level2_Session{N}_Task\.{PP}$",
      "AI", "L2 - Python OOP", "Session {1} - Task"),
-    (rf"^\./AI/lvl2/Level2_Session{N}\.pdf$",
+    (rf"^\./AI/lvl2/Level2_Session{N}\.{PP}$",
      "AI", "L2 - Python OOP", "Session {1} - Summary"),
-    (rf"^\./AI/lvl3/L3_S{N}_[^/]+\.pdf$",
+    (rf"^\./AI/lvl3/L3_S{N}_Tasks?\.{PP}$",
+     "AI", "L3 - Statistics", "Session {1} - Task"),
+    (rf"^\./AI/lvl3/L3_S{N}_[^/]+\.{PP}$",
      "AI", "L3 - Statistics", "Session {1} - Summary"),
-    (rf"^\./AI/lvl4/Level4_NumPy_Session{N}_[^/]+\.pdf$",
+    (rf"^\./AI/lvl4/Session{N}_Task\.{PP}$",
+     "AI", "L4 - NumPy", "Session {1} - Task"),
+    (rf"^\./AI/lvl4/Level4_NumPy_Session{N}_[^/]+\.{PP}$",
      "AI", "L4 - NumPy", "Session {1} - Summary"),
-    (rf"^\./AI/lvl5/L5_S{N}_[^/]+\.pdf$",
+    (rf"^\./AI/lvl5/L5_S{N}_Task\.{PP}$",
+     "AI", "L5 - Pandas", "Session {1} - Task"),
+    (rf"^\./AI/lvl5/L5_S{N}_[^/]+\.{PP}$",
      "AI", "L5 - Pandas", "Session {1} - Summary"),
-    (rf"^\./AI/lvl6/Level6_ML_Session{N}_[^/]+\.pdf$",
+    (rf"^\./AI/lvl6/Level6_ML_Session{N}_Task\.{PP}$",
+     "AI", "L6 - ML Foundations", "Session {1} - Task"),
+    (rf"^\./AI/lvl6/Level6_ML_Session{N}_[^/]+\.{PP}$",
      "AI", "L6 - ML Foundations", "Session {1} - Summary"),
-    (rf"^\./AI/lvl7[^/]*/Level7_Classification_Session{N}_[^/]+\.pdf$",
+    (rf"^\./AI/lvl7[^/]*/Session{N}_Task\.{PP}$",
+     "AI", "L7 - Classification", "Session {1} - Task"),
+    (rf"^\./AI/lvl7[^/]*/Level7_Classification_Session{N}_[^/]+\.{PP}$",
      "AI", "L7 - Classification", "Session {1} - Summary"),
 
     # ---- Cyber Security (top-level "CyberSecurity/", lvl1, lvl2) -------
@@ -152,6 +165,18 @@ CONVERT_TO_PDF = (".pptx",)
 
 COMPILED = [(re.compile(p), c, l, s) for p, c, l, s in RULES]
 
+# The naming convention (see "NAMING RULES.md" in the content folder):
+#   <Course>/L<n> - <Level name>/Session <n> - <Task|Summary|Homework>.<pdf|pptx|mp4>
+# anywhere in the tree. Such files are copied as they are, whatever --only
+# says, and need no rule above. Solutions don't match, so they are skipped.
+CONVENTION = re.compile(
+    r"(?:^\./|/)(?P<course>[^/]+)/(?P<level>L\d+(?: - [^/]+)?)/"
+    r"(?P<session>Session \d+ - (?:Task|Summary|Homework))\.(?P<ext>pdf|pptx|mp4)$"
+)
+
+# Folder names that differ from the course name shown in the app.
+COURSE_ALIASES = {"CyberSecurity": "Cyber Security"}
+
 
 def tidy(text: str) -> str:
     """Normalises session labels: "S4,5,6" → "S4-6", "2&3" → "2-3"."""
@@ -162,6 +187,11 @@ def tidy(text: str) -> str:
 
 
 def classify(path: str):
+    m = CONVENTION.search(path)
+    if m:
+        course = COURSE_ALIASES.get(m["course"], m["course"])
+        ext = ".pdf" if m["ext"] == "pptx" else "." + m["ext"]
+        return course, m["level"], m["session"] + ext
     for regex, course, level, session in COMPILED:
         m = regex.search(path)
         if not m:
@@ -190,7 +220,8 @@ def map_paths(paths, only):
     """
     prefixes = tuple(only)
     seen = {}
-    for path in sorted(p for p in paths if p[2:].startswith(prefixes)):
+    wanted = (p for p in paths if p[2:].startswith(prefixes) or CONVENTION.search(p))
+    for path in sorted(wanted):
         target = classify(path)
         if target is None:
             continue
@@ -218,7 +249,9 @@ try {
   foreach ($line in Get-Content -LiteralPath $env:JOBS -Encoding UTF8) {
     if (-not $line) { continue }
     $src, $dst = $line -split "`t", 2
-    $pres = $app.Presentations.Open($src, -1, 0, 0)
+    # Open2007(file, ReadOnly, Untitled, WithWindow, OpenAndRepair): some
+    # exported decks only open with PowerPoint's repair.
+    $pres = $app.Presentations.Open2007($src, -1, 0, 0, -1)
     try { $pres.SaveAs($dst, 32) } finally { $pres.Close() }
   }
 } finally { $app.Quit() }
