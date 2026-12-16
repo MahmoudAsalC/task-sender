@@ -12,6 +12,7 @@ import { h, icon, mount } from '../../../ui/dom.ts';
 import { navigate } from '../../../ui/router.ts';
 import type { Group } from '../../schedule/domain/group.ts';
 import type { TaskAsset, TaskFile } from '../../tasks/domain/tasks.ts';
+import { linkMessage } from '../domain/whatsapp-message.ts';
 
 /** Preview & send. Goes back to My Groups once the send is saved to history. */
 export async function sendPage([key, taskPath]: readonly string[]): Promise<HTMLElement> {
@@ -104,9 +105,31 @@ function sendView(group: Group, task: TaskFile): HTMLElement {
         icon: isVideo ? 'video' : 'send',
       }),
       isVideo && button('Skip the video', () => void confirmSent(), { variant: 'text' }),
+      !isVideo && sendAsLinkButton(),
       !isVideo && button('WhatsApp not in the list?', () => renderFallback(true), { variant: 'text' }),
     );
   }
+
+  /** Opens WhatsApp on the chat with the caption and file links typed in. */
+  function sendAsLink() {
+    const text = linkMessage(caption.value, assets.map((a) => sharing.linkFor(a)));
+    sharing.openChat(recipient, text);
+    void confirmSent();
+  }
+
+  const sendAsLinkButton = () =>
+    h(
+      'div',
+      { class: 'send-option' },
+      button('Send as link', sendAsLink, { variant: 'outlined', icon: 'share' }),
+      h(
+        'p',
+        { class: 'muted small' },
+        recipient === null
+          ? 'Opens WhatsApp with the caption and a link to the file.'
+          : `Opens the chat with +${recipient} with the caption and a link to the file.`,
+      ),
+    );
 
   /** Runs straight from the tap: iPhone only allows sharing right after one. */
   async function shareNext() {
@@ -137,6 +160,7 @@ function sendView(group: Group, task: TaskFile): HTMLElement {
           ? 'Save the files to the phone, open the chat, then attach them with 📎 → Document.'
           : "This browser can't share files to WhatsApp. Save the files, then attach them in the chat.",
       ),
+      sendAsLinkButton(),
       files.map((f, i) => button(`Save ${i === 0 ? 'the PDF' : 'the video'}`, () => sharing.download(f), { variant: 'outlined', icon: 'download' })),
       recipient !== null &&
         button(`Open the chat with +${recipient}`, () => {

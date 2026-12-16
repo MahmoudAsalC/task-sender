@@ -1,6 +1,7 @@
 import { err, ok, type Result } from '../../../core/error/result.ts';
 import { mimeTypeForFileName } from '../../../core/utils/file-names.ts';
 import type { TaskAsset } from '../../tasks/domain/tasks.ts';
+import { whatsappChatUrl, type FileLink } from '../domain/whatsapp-message.ts';
 
 export type ShareOutcome = 'shared' | 'cancelled';
 
@@ -74,8 +75,13 @@ export class ShareService {
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
   }
 
-  /** Opens the recipient's WhatsApp chat with the caption typed in. */
-  openChat(recipientNumber: string, text: string): void {
-    window.open(`https://wa.me/${recipientNumber}?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
+  /** Opens the WhatsApp app on the recipient's chat with `text` typed in. */
+  openChat(recipientNumber: string | null, text: string): void {
+    location.href = whatsappChatUrl(recipientNumber, text);
+  }
+
+  /** Public link to a published task file. */
+  linkFor(asset: TaskAsset): FileLink {
+    return { name: asset.name, url: new URL(asset.url, location.href).href };
   }
 }

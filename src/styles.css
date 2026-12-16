@@ -764,3 +764,13 @@ textarea.field__input {
     transition-duration: 0.01ms !important;
   }
 }
+
+.send-option {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.send-option .muted {
+  text-align: center;
+}
