@@ -40,6 +40,7 @@ import {
   startsWithPdfMagic,
   startsWithZipMagic,
 } from '../src/core/content/google-links.ts';
+import { parseTaskMap } from '../src/core/content/task-map.ts';
 import { fileStem, isPdfFileName, isVideoFileName } from '../src/core/utils/file-names.ts';
 import { naturalCompare } from '../src/core/utils/natural-sort.ts';
 import { parseWorkbook } from '../src/features/schedule/data/schedule-grid-parser.ts';
@@ -141,10 +142,24 @@ async function listDriveTasks(link: string): Promise<{ name: string; files: Sour
   };
 
   const rootPage = await read(folderId);
+
+  // Only publish what the uploaded build lists: uploading into the same
+  // folder leaves renamed levels and files from older builds behind.
+  const mapEntry = rootPage.entries.find((e) => !e.isFolder && e.name === 'MAP.csv');
+  const listed = mapEntry
+    ? parseTaskMap(await fetchText(driveDownloadUrl(mapEntry.id)))
+    : null;
+  if (listed === null) console.warn('  no MAP.csv in the Drive folder: publishing every file');
+  let leftovers = 0;
+
   const files: SourceFile[] = [];
   for (const course of rootPage.entries.filter((e) => e.isFolder)) {
     for (const level of (await read(course.id)).entries.filter((e) => e.isFolder)) {
       for (const f of (await read(level.id)).entries.filter((e) => isPdfEntry(e) || isVideoEntry(e))) {
+        if (listed !== null && !listed.has(`${course.name}/${level.name}/${f.name}`)) {
+          leftovers++;
+          continue;
+        }
         files.push({
           segments: [safeName(course.name), safeName(level.name), safeName(f.name)],
           read: () => download(driveDownloadUrl(f.id), { maxBytes: maxFileBytes, looksValid: validFor(f.name) }),
@@ -154,6 +169,12 @@ async function listDriveTasks(link: string): Promise<{ name: string; files: Sour
   }
   if (process.stdout.isTTY) process.stdout.write('\n');
   console.log(`  ${folders} folders scanned`);
+  if (listed !== null) {
+    console.log(`  MAP.csv lists ${listed.size} files; ${leftovers} older files on Drive ignored`);
+    if (files.length < listed.size) {
+      console.warn(`  ${listed.size - files.length} files listed in MAP.csv are missing on Drive`);
+    }
+  }
   return { name: rootPage.title ?? 'Tasks', files };
 }
 
