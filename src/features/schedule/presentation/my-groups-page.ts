@@ -1,10 +1,11 @@
-import { getMyGroups, type MyGroupsView } from '../../../app/services.ts';
+import { getMyGroups, refreshSchedule, type MyGroupsView } from '../../../app/services.ts';
 import { clockLabel } from '../../../core/utils/clock-time.ts';
 import { shortDateLabel, timeLabel } from '../../../core/utils/date-labels.ts';
 import { withoutPdfExtension } from '../../../core/utils/file-names.ts';
 import { dayLabel, dayShortLabel, type ScheduleDay } from '../../../core/utils/schedule-day.ts';
-import { appBar, iconButton, loadingView, messageView, spinner } from '../../../ui/components.ts';
+import { appBar, iconButton, loadingView, messageView, spinner, toast } from '../../../ui/components.ts';
 import { h, icon, mount } from '../../../ui/dom.ts';
+import { pullToRefresh } from '../../../ui/pull-to-refresh.ts';
 import { navigate, path } from '../../../ui/router.ts';
 import { groupKey } from '../domain/group.ts';
 import { groupsOn, isEmptyMyGroups, type GroupOverview } from '../domain/my-groups.ts';
@@ -28,11 +29,16 @@ export function myGroupsPage(): HTMLElement {
     body,
   );
 
-  async function load(force = false) {
+  /** `fromSheet` first gets the current sheet; if that fails, the groups stay as they are. */
+  async function load(fromSheet = false) {
     if (refreshing) return;
     refreshing = true;
-    refreshButton.replaceChildren(force ? spinner() : icon('refresh'));
-    const result = await getMyGroups(force);
+    if (fromSheet) {
+      refreshButton.replaceChildren(spinner());
+      const refreshed = await refreshSchedule();
+      toast(refreshed.ok ? 'The schedule is up to date.' : refreshed.failure.message);
+    }
+    const result = await getMyGroups();
     refreshing = false;
     refreshButton.replaceChildren(icon('refresh'));
     if (!result.ok) {
@@ -54,6 +60,7 @@ export function myGroupsPage(): HTMLElement {
     mount(body, render(result.value));
   }
 
+  pullToRefresh(page, body, () => load(true));
   void load();
   return page;
 }

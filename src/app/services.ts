@@ -7,6 +7,7 @@ import { err, ok, type Result } from '../core/error/result.ts';
 import { browserStore } from '../core/storage/key-value-store.ts';
 import { HistoryRepository } from '../features/history/data/history-repository.ts';
 import { buildHistoryCsv, sentFilesForGroup, type HistoryEntry } from '../features/history/domain/history.ts';
+import { LiveScheduleRepository, newestSchedule } from '../features/schedule/data/live-schedule-repository.ts';
 import { groupKey, type Group } from '../features/schedule/domain/group.ts';
 import { buildMyGroups, findGroup, type MyGroups } from '../features/schedule/domain/my-groups.ts';
 import { ShareService } from '../features/sending/data/share-service.ts';
@@ -24,6 +25,7 @@ import { OfflineCache } from '../core/content/offline-cache.ts';
 export const settingsRepo = new SettingsRepository(browserStore);
 export const historyRepo = new HistoryRepository(browserStore);
 export const content = new ContentRepository();
+const liveSchedule = new LiveScheduleRepository({ store: browserStore });
 export const sharing = new ShareService();
 export const offlineCache = new OfflineCache();
 
@@ -36,8 +38,15 @@ export interface MyGroupsView {
   readonly schedule: LoadedSchedule;
 }
 
-export async function getMyGroups(force = false): Promise<Result<MyGroupsView>> {
-  const schedule = await content.loadSchedule(force);
+/** The newest schedule on this phone. */
+export const getSchedule = async (): Promise<Result<LoadedSchedule>> =>
+  newestSchedule(await content.loadSchedule(), liveSchedule.saved());
+
+/** Reads the current schedule from the sheet. */
+export const refreshSchedule = (): Promise<Result<LoadedSchedule>> => liveSchedule.refresh();
+
+export async function getMyGroups(): Promise<Result<MyGroupsView>> {
+  const schedule = await getSchedule();
   if (!schedule.ok) return schedule;
   const history = historyRepo.getAll();
   const groups = buildMyGroups(
@@ -50,14 +59,14 @@ export async function getMyGroups(force = false): Promise<Result<MyGroupsView>> 
 }
 
 export async function getGroup(key: string): Promise<Result<Group>> {
-  const schedule = await content.loadSchedule();
+  const schedule = await getSchedule();
   if (!schedule.ok) return schedule;
   const group = findGroup(schedule.value.data, settingsRepo.current.instructorName, key);
   return group === null ? err('validation', 'This group is no longer in your schedule.') : ok(group);
 }
 
 export async function getInstructors(): Promise<Result<readonly string[]>> {
-  const schedule = await content.loadSchedule();
+  const schedule = await getSchedule();
   return schedule.ok ? ok(schedule.value.instructors) : schedule;
 }
 

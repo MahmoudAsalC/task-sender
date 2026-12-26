@@ -1,7 +1,7 @@
 /**
  * Decodes an .xlsx into plain string grids (one per worksheet) so the
- * layout parser does not depend on the xlsx library. Build-time only
- * (scripts/build-content.ts); the app never ships SheetJS.
+ * layout parser does not depend on the xlsx library. The app imports it
+ * lazily: SheetJS is large and only needed to refresh the schedule.
  */
 import * as XLSX from 'xlsx';
 

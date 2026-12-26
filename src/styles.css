@@ -649,6 +649,35 @@ textarea.field__input {
   }
 }
 
+/* -------------------------------------------------------- pull to refresh */
+
+/* Android's own pull to refresh would reload the whole app. */
+html:has(.pull-refresh) {
+  overscroll-behavior-y: contain;
+}
+
+.pull-refresh {
+  display: grid;
+  place-items: center;
+  height: 0;
+  overflow: hidden;
+  color: var(--muted);
+  transition: height 0.2s ease;
+}
+
+.pull-refresh--pulling {
+  transition: none;
+}
+
+.pull-refresh .icon {
+  transition: transform 0.2s ease;
+}
+
+.pull-refresh--ready .icon {
+  color: var(--primary);
+  transform: rotate(180deg);
+}
+
 /* ------------------------------------------------------------- onboarding */
 
 .onboarding {

@@ -11,7 +11,8 @@
  *   --tasks-dir <dir>         a local "Discovery Tasks" folder
  *   --tasks-link <url>        a Drive folder shared "Anyone with the link"  [TASKS_DRIVE_LINK]
  *   --schedule-file <xlsx>    a local schedule workbook
- *   --schedule-link <url>     a Google Sheets / Drive .xlsx link            [SCHEDULE_SHEET_LINK]
+ *   --schedule-link <url>     a public Google Sheets / Drive .xlsx link     [SCHEDULE_SHEET_LINK]
+ *                             (default: the live sheet, see schedule-source.ts)
  *
  * Usage: node scripts/build-content.ts [flags]
  */
@@ -22,7 +23,6 @@ import { parseArgs } from 'node:util';
 
 import {
   contentVersion,
-  type ScheduleJson,
   type TaskFileJson,
   type TaskSessionJson,
   type TasksJson,
@@ -40,18 +40,16 @@ import {
   startsWithPdfMagic,
   startsWithZipMagic,
 } from '../src/core/content/google-links.ts';
+import { fetchScheduleWorkbook } from '../src/core/content/schedule-source.ts';
 import { parseTaskMap } from '../src/core/content/task-map.ts';
 import { fileStem, isPdfFileName, isVideoFileName } from '../src/core/utils/file-names.ts';
 import { naturalCompare } from '../src/core/utils/natural-sort.ts';
 import { parseWorkbook } from '../src/features/schedule/data/schedule-grid-parser.ts';
+import { toScheduleJson } from '../src/features/schedule/data/schedule-json.ts';
 import { readWorkbook } from '../src/features/schedule/data/xlsx-sheet-reader.ts';
 
-/** Public share links, not secrets. Override with the env vars above. */
-const defaults = {
-  tasksLink: 'https://drive.google.com/drive/folders/10w1LhhdliNXI91gTLOET9oN4o3X2Y24X?usp=sharing',
-  scheduleLink:
-    'https://docs.google.com/spreadsheets/d/13L5PA2CH1xFY-zwEZSGE-VpWklwD-2Zv/edit?usp=drivesdk&rtpof=true&sd=true',
-};
+/** Public share link, not a secret. Override with the env var above. */
+const defaultTasksLink = 'https://drive.google.com/drive/folders/10w1LhhdliNXI91gTLOET9oN4o3X2Y24X?usp=sharing';
 
 const root = resolve(import.meta.dirname, '..');
 const outDir = join(root, 'public', 'content');
@@ -266,7 +264,8 @@ async function buildTasks(source: { name: string; files: SourceFile[] }): Promis
 
 // ---------------------------------------------------------------- schedule
 
-async function downloadSchedule(link: string): Promise<Uint8Array> {
+async function downloadSchedule(link: string | undefined): Promise<Uint8Array> {
+  if (!link) return fetchScheduleWorkbook();
   const urls = sheetXlsxUrls(link);
   if (urls.length === 0) throw new Error(`Not a Google Sheets or Drive file link: ${link}`);
   let last: unknown;
@@ -280,24 +279,6 @@ async function downloadSchedule(link: string): Promise<Uint8Array> {
   throw new Error(`Could not download the schedule: ${last instanceof Error ? last.message : last}`);
 }
 
-function buildSchedule(xlsx: Uint8Array): ScheduleJson {
-  const schedule = parseWorkbook(readWorkbook(xlsx));
-  return {
-    version: contentVersion,
-    generatedAt: new Date().toISOString(),
-    instructors: [...schedule].map(([name, groups]) => ({
-      name,
-      groups: groups.map((g) => ({
-        day: g.day,
-        hour: g.time.hour,
-        minute: g.time.minute,
-        course: g.course,
-        rawCell: g.rawCell,
-      })),
-    })),
-  };
-}
-
 // -------------------------------------------------------------------- main
 
 async function main() {
@@ -307,14 +288,14 @@ async function main() {
     console.log('Schedule…');
     const xlsx = args['schedule-file']
       ? new Uint8Array(await readFile(args['schedule-file']))
-      : await downloadSchedule(args['schedule-link'] || process.env.SCHEDULE_SHEET_LINK || defaults.scheduleLink);
-    const schedule = buildSchedule(xlsx);
+      : await downloadSchedule(args['schedule-link'] || process.env.SCHEDULE_SHEET_LINK);
+    const schedule = toScheduleJson(parseWorkbook(readWorkbook(xlsx)), new Date());
     console.log(`  ${schedule.instructors.length} instructors`);
 
     console.log('Tasks…');
     const source = args['tasks-dir']
       ? await listLocalTasks(args['tasks-dir'])
-      : await listDriveTasks(args['tasks-link'] || process.env.TASKS_DRIVE_LINK || defaults.tasksLink);
+      : await listDriveTasks(args['tasks-link'] || process.env.TASKS_DRIVE_LINK || defaultTasksLink);
     const tasks = await buildTasks(source);
     const count = tasks.courses.flatMap((c) => c.levels.flatMap((l) => l.sessions)).length;
     console.log(`  ${tasks.courses.length} courses, ${count} sessions`);

@@ -2,6 +2,7 @@ import { canPromptInstall, isInstalled, manualInstallHint, promptInstall } from 
 import {
   content,
   getInstructors,
+  getSchedule,
   offlineCache,
   recipientNumberError,
   setRecipientNumber,
@@ -25,7 +26,7 @@ export function settingsPage(): HTMLElement {
     const [instructors, tasks, schedule] = await Promise.all([
       getInstructors(),
       content.loadTasks(),
-      content.loadSchedule(),
+      getSchedule(),
     ]);
     mount(
       body,
@@ -68,7 +69,7 @@ export function settingsPage(): HTMLElement {
       h(
         'p',
         { class: 'muted small inset' },
-        'Tasks and the schedule come with the app and update when the site is rebuilt (every morning).',
+        'Tasks and the schedule update every morning. Pull down on My Groups to get the latest schedule now.',
       ),
       row(
         'event',

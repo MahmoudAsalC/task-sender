@@ -12,6 +12,7 @@ add it to their home screen.
 
 1. **My Groups** lists your classes from the schedule sheet, by day
    (Fri → Thu), with today's groups on top and the last task sent to each.
+   **Pull down** (or tap refresh) to read the latest schedule from the sheet.
 2. Tap a group → pick **Course → Level → Session PDF**. The course folder
    closest to the group's course name is pre-selected. PDFs already sent to
    that group show **Sent ✓ date**.
@@ -54,7 +55,8 @@ app:
 ```
 Google Drive tasks folder ─┐
                            ├─ npm run content ─► public/content/ ─► GitHub Pages
-Schedule sheet (.xlsx) ────┘   (scripts/build-content.ts)
+Schedule script ───────────┘   (scripts/build-content.ts)
+      └── pull to refresh ─► saved on the phone
 ```
 
 * `content/tasks/<Course>/<Level>/<file>`: the PDFs and task videos.
@@ -70,15 +72,32 @@ After changing the tasks or the schedule, run it now from **Actions →
 Deploy → Run workflow**. If Drive or Sheets can't be read, the build fails
 and the previous version stays online.
 
-The Discovery Drive folder and schedule links are built in as defaults
-(`scripts/build-content.ts`). If either moves, set the repository variables
-`TASKS_DRIVE_LINK` / `SCHEDULE_SHEET_LINK` (Settings → Secrets and
-variables → Actions → Variables). Both must be shared **Anyone with the
+The Discovery Drive folder link is built in (`scripts/build-content.ts`). If
+it moves, set the repository variable `TASKS_DRIVE_LINK` (Settings → Secrets
+and variables → Actions → Variables). It must be shared **Anyone with the
 link → Viewer**.
+
+### The schedule script
+
+The schedule sheet is private, so the app reads it through a small Google
+Apps Script named **Task Sender schedule**
+([script.google.com](https://script.google.com)). It runs as the account that
+made it, has read-only Drive access and returns only that one file. The app's
+morning build and pull to refresh both use its link
+(`src/core/content/schedule-source.ts`).
+
+* **The sheet moved:** change `FILE_ID` in the script, then Deploy → Manage
+  deployments → edit → Version: **New version** → Deploy. The link stays the
+  same, so the app needs no change. The script's account must be able to open
+  the new sheet, and it must be an uploaded `.xlsx` file.
+* **Stop sharing it:** archive the deployment there.
+* `SCHEDULE_SHEET_LINK` (a repository variable) makes the morning build read a
+  public sheet instead; pull to refresh still uses the script.
 
 > **Privacy:** the published site is public to anyone with its URL (it is
 > marked `noindex`, so search engines skip it). That matches the "anyone
-> with the link" sharing of the Drive folder and sheet today.
+> with the link" sharing of the Drive folder. Anyone with the schedule
+> script's link can also read the schedule.
 
 ### One-time GitHub setup
 
@@ -190,7 +209,8 @@ layers (`features/<name>/{domain,data,presentation}`), shared code in
 * **domain**: pure logic (schedule grouping, folder matching, captions,
   history), no DOM.
 * **data**: published content (`fetch` + validation), `localStorage`
-  (settings, history), Web Share API, the build-time schedule parser.
+  (settings, history, refreshed schedule), Web Share API, the schedule
+  parser.
   Failures are returned as typed `Result` values.
 * **presentation**: pages built with a tiny `h()` DOM helper
   (`src/ui/`), hash routing (`#/history`).
@@ -198,4 +218,4 @@ layers (`features/<name>/{domain,data,presentation}`), shared code in
   schedule and task files).
 
 SheetJS (`xlsx`, from its official CDN; the npm registry copy is outdated)
-is a build-time dependency only and is never shipped to phones.
+is a separate file that phones only load to refresh the schedule.
