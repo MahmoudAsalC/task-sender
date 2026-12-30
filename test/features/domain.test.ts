@@ -70,6 +70,11 @@ describe('caption', () => {
     ).toBe('Python|Friday|10:00 AM|Fri 4 Dec 2026|L3|Session 3');
   });
 
+  test('a make-up class takes the course from the task', () => {
+    const makeup: Group = { day: 'wednesday', time: clockTime(17, 0), course: 'تعويض', rawCell: 'تعويض' };
+    expect(renderCaption('{course}', captionValues(makeup, task, tuesday))).toBe('Python – تعويض');
+  });
+
   test('accepts {sessionFileName} as an alias', () => {
     expect(renderCaption('Task: {sessionFileName}', sampleCaptionValues)).toBe('Task: Session 3');
   });

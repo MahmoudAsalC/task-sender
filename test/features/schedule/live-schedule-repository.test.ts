@@ -3,10 +3,12 @@ import { describe, expect, test } from 'vitest';
 import type { LoadedSchedule } from '../../../src/core/content/content-repository.ts';
 import { err, ok } from '../../../src/core/error/result.ts';
 import { memoryStore, type KeyValueStore } from '../../../src/core/storage/key-value-store.ts';
+import { clockTime } from '../../../src/core/utils/clock-time.ts';
 import {
   LiveScheduleRepository,
   newestSchedule,
 } from '../../../src/features/schedule/data/live-schedule-repository.ts';
+import { sessionNote } from '../../../src/features/schedule/domain/my-groups.ts';
 
 const now = new Date('2026-12-26T18:00:00.000Z');
 const days = ['', 'Friday', 'Saturday', 'Sunday', 'Monday'];
@@ -62,8 +64,49 @@ describe('LiveScheduleRepository', () => {
     expect(!result.ok && result.failure.kind).toBe('storage');
   });
 
+  test("keeps only the chosen instructor's notes on the phone", async () => {
+    const store = memoryStore();
+    const withNote = (name: string) => ({ ...sheet('Python L1')[0]!, name, notes: [[], ['', `note of ${name}`]] });
+    const live = new LiveScheduleRepository({
+      store,
+      fetchWorkbook: async () => new Uint8Array(),
+      readSheets: async () => [withNote('NABIL'), withNote('Kareem')],
+      notesFor: () => 'nabil',
+    });
+    await live.refresh();
+    const { data } = live.saved()!;
+    expect([data.get('NABIL')![0]!.note, data.get('Kareem')![0]!.note]).toEqual(['note of NABIL', undefined]);
+  });
+
   test('ignores a damaged saved copy', () => {
     expect(repo({ store: memoryStore({ 'task-sender.schedule.v1': '{"version":' }) }).saved()).toBeNull();
+  });
+});
+
+describe('sessionNote', () => {
+  const savedAt = new Date('2026-12-25T08:00:00.000Z');
+  const schedule = (note?: string) => ({
+    generatedAt: savedAt,
+    data: new Map([
+      ['NABIL', [{ day: 'friday' as const, time: clockTime(10, 0), course: 'Python', rawCell: 'Python L1', note }]],
+    ]),
+  });
+  const key = 'friday|10:00 AM|Python';
+
+  test('shows the note from the current sheet', () => {
+    expect(sessionNote(ok(schedule('new')), schedule('old'), 'NABIL', key)).toEqual(ok({ text: 'new', savedAt: null }));
+  });
+
+  test('says when the cell has no note', () => {
+    expect(sessionNote(ok(schedule()), null, 'NABIL', key)).toEqual(ok({ text: null, savedAt: null }));
+  });
+
+  test('falls back to the saved note, with its date', () => {
+    expect(sessionNote(err('network', 'x'), schedule('old'), 'NABIL', key)).toEqual(ok({ text: 'old', savedAt }));
+  });
+
+  test('reports the failure when no note is saved', () => {
+    expect(sessionNote(err('network', 'x'), schedule(), 'NABIL', key)).toEqual(err('network', 'x'));
   });
 });
 

@@ -16,8 +16,34 @@ export function readWorkbook(bytes: Uint8Array): SheetGrid[] {
     rows: XLSX.utils
       .sheet_to_json<unknown[]>(book.Sheets[name]!, { header: 1, raw: true, defval: '', blankrows: true })
       .map((row) => row.map(cellText)),
+    notes: sheetNotes(book.Sheets[name]!),
   }));
 }
+
+/** The notes of a sheet, at the same row and column as `sheet_to_json` gives the cells. */
+function sheetNotes(sheet: XLSX.WorkSheet): string[][] {
+  const notes: string[][] = [];
+  if (sheet['!ref'] === undefined) return notes;
+  const { s: start } = XLSX.utils.decode_range(sheet['!ref']);
+  for (const [address, cell] of Object.entries(sheet)) {
+    if (address.startsWith('!')) continue;
+    const comments = (cell as XLSX.CellObject).c;
+    if (!comments?.length) continue;
+    const { r, c } = XLSX.utils.decode_cell(address);
+    (notes[r - start.r] ??= [])[c - start.c] = noteText(comments.map((n) => n.t ?? '').join('\n'));
+  }
+  return notes;
+}
+
+/** Tidies a note: drops the "======" line Google adds and extra blank lines. */
+export const noteText = (raw: string): string =>
+  raw
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => !/^={4,}$/.test(line))
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
 
 /** Flattens a cell to text the way the schedule parser expects. */
 export function cellText(cell: unknown): string {

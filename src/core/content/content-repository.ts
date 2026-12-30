@@ -118,7 +118,13 @@ export function parseScheduleJson(json: unknown): Result<LoadedSchedule & { offl
       ) {
         return badContent();
       }
-      groups.push({ day: g.day, time: clockTime(g.hour, g.minute), course: g.course, rawCell: g.rawCell });
+      groups.push({
+        day: g.day,
+        time: clockTime(g.hour, g.minute),
+        course: g.course,
+        rawCell: g.rawCell,
+        ...(isString(g.note) ? { note: g.note } : {}),
+      });
     }
     schedule.set(item.name, groups);
   }

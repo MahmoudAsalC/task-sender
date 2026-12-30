@@ -13,7 +13,17 @@ export interface Group {
   readonly course: string;
   /** The cell text as written in the sheet, e.g. "Python L1". */
   readonly rawCell: string;
+  /**
+   * The note on the cell (students, phone numbers). Personal data: only in
+   * the instructor's own schedule on their phone, never in published content.
+   */
+  readonly note?: string;
 }
+
+/** "تعويض" / "compensation": a make-up class, whose cell names no course. */
+export const makeupPattern = /compensat|تعويض/i;
+
+export const isMakeup = (g: Pick<Group, 'rawCell'>): boolean => makeupPattern.test(g.rawCell);
 
 /** Stable identity used by history: "friday|10:00 AM|Python". */
 export const groupKey = (g: Pick<Group, 'day' | 'time' | 'course'>): string =>

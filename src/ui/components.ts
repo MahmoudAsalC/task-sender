@@ -113,6 +113,16 @@ export function confirmDialog(opts: {
   ]).then((v) => v === true);
 }
 
+/** Shows a longer text, e.g. a note. Keeps its line breaks and direction. */
+export function textDialog(opts: { title: string; text: string; footnote?: string }): Promise<unknown> {
+  return openDialog<never>((close) => [
+    h('h2', null, opts.title),
+    h('p', { class: 'dialog__text', dir: 'auto' }, opts.text),
+    opts.footnote && h('p', { class: 'muted small' }, opts.footnote),
+    h('div', { class: 'dialog__actions' }, button('Close', () => close(null), { variant: 'text' })),
+  ]);
+}
+
 /** Text input dialog. `validate` returns an error message or null. */
 export function inputDialog(opts: {
   title: string;

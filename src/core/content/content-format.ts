@@ -21,6 +21,8 @@ export interface ScheduleJson {
       readonly minute: number;
       readonly course: string;
       readonly rawCell: string;
+      /** Only in the copy saved on a phone, never published. */
+      readonly note?: string;
     }[];
   }[];
 }

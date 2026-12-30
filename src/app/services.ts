@@ -9,7 +9,7 @@ import { HistoryRepository } from '../features/history/data/history-repository.t
 import { buildHistoryCsv, sentFilesForGroup, type HistoryEntry } from '../features/history/domain/history.ts';
 import { LiveScheduleRepository, newestSchedule } from '../features/schedule/data/live-schedule-repository.ts';
 import { groupKey, type Group } from '../features/schedule/domain/group.ts';
-import { buildMyGroups, findGroup, type MyGroups } from '../features/schedule/domain/my-groups.ts';
+import { buildMyGroups, findGroup, sessionNote, type MyGroups, type SessionNote } from '../features/schedule/domain/my-groups.ts';
 import { ShareService } from '../features/sending/data/share-service.ts';
 import { captionValues, renderCaption, sampleCaptionValues } from '../features/sending/domain/caption.ts';
 import { SettingsRepository } from '../features/settings/data/settings-repository.ts';
@@ -25,7 +25,10 @@ import { browserSteps, refreshEverything } from './refresh.ts';
 export const settingsRepo = new SettingsRepository(browserStore);
 export const historyRepo = new HistoryRepository(browserStore);
 export const content = new ContentRepository();
-const liveSchedule = new LiveScheduleRepository({ store: browserStore });
+const liveSchedule = new LiveScheduleRepository({
+  store: browserStore,
+  notesFor: () => settingsRepo.current.instructorName,
+});
 export const sharing = new ShareService();
 
 const now = () => new Date();
@@ -62,6 +65,12 @@ export async function getGroup(key: string): Promise<Result<Group>> {
   if (!schedule.ok) return schedule;
   const group = findGroup(schedule.value.data, settingsRepo.current.instructorName, key);
   return group === null ? err('validation', 'This group is no longer in your schedule.') : ok(group);
+}
+
+/** The note on the group's cell, read from the sheet now. */
+export async function getSessionNote(group: Group): Promise<Result<SessionNote>> {
+  const current = await liveSchedule.refresh();
+  return sessionNote(current, liveSchedule.saved(), settingsRepo.current.instructorName, groupKey(group));
 }
 
 export async function getInstructors(): Promise<Result<readonly string[]>> {

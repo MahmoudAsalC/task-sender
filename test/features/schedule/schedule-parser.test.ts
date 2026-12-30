@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
+import * as XLSX from 'xlsx';
 
 import { clockLabel, clockTime } from '../../../src/core/utils/clock-time.ts';
 import { dayLabel } from '../../../src/core/utils/schedule-day.ts';
@@ -9,7 +10,8 @@ import {
   parseBlocks,
   parseWorkbook,
 } from '../../../src/features/schedule/data/schedule-grid-parser.ts';
-import { cellText, readWorkbook } from '../../../src/features/schedule/data/xlsx-sheet-reader.ts';
+import { toScheduleJson } from '../../../src/features/schedule/data/schedule-json.ts';
+import { cellText, noteText, readWorkbook } from '../../../src/features/schedule/data/xlsx-sheet-reader.ts';
 import {
   describeGroupKey,
   groupKey,
@@ -64,6 +66,7 @@ describe('parseBlocks', () => {
         'Monday 3:00 PM Web',
         'Tuesday 5:30 PM Mobil App',
         'Thursday 5:30 PM Robot',
+        'Wednesday 3:00 PM تعويض',
       ].sort(),
     );
   });
@@ -73,9 +76,15 @@ describe('parseBlocks', () => {
     expect(groups.some((g) => g.course === 'Scratch')).toBe(false);
   });
 
-  test('ignores Day off and تعويض cells', () => {
+  test('ignores Day off cells', () => {
     const groups = groupsFor(parseBlocks(sampleSheet()), 'Mahmoud Asal')!;
-    expect(groups.some((g) => g.day === 'sunday' || g.day === 'wednesday')).toBe(false);
+    expect(groups.some((g) => g.day === 'sunday')).toBe(false);
+  });
+
+  // Regression: a make-up class in the regular grid was missing from the app.
+  test('keeps a تعويض class of the regular grid', () => {
+    const groups = groupsFor(parseBlocks(sampleSheet()), 'Mahmoud Asal')!;
+    expect(describeGroups(groups.filter((g) => g.day === 'wednesday'))).toEqual(['Wednesday 3:00 PM تعويض']);
   });
 
   test('handles offset columns and a "Thurs" header', () => {
@@ -137,6 +146,30 @@ describe('parseWorkbook', () => {
 
   test('throws when no worksheet has a schedule', () => {
     expect(() => parseWorkbook([{ name: 'Empty', rows: [['x']] }])).toThrow(/No schedule found/);
+  });
+});
+
+describe('notes', () => {
+  const book = () => {
+    const sheet: XLSX.WorkSheet = {};
+    XLSX.utils.sheet_add_aoa(sheet, [['', ...days], ['10:00 AM', 'Python L1', 'AI L2']], { origin: 'B3' });
+    sheet.C4!.c = [{ a: 'x', t: ' سارة \nS1\n\n\n\n======' }];
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, sheet, 'NABIL');
+    return new Uint8Array(XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer);
+  };
+
+  test('puts the note of a cell on its group, also when the sheet starts lower down', () => {
+    const groups = groupsFor(parseWorkbook(readWorkbook(book())), 'NABIL')!;
+    expect(groups.map((g) => [g.course, g.note])).toEqual([['Python', 'سارة\nS1'], ['AI', undefined]]);
+  });
+
+  test('the published schedule never holds notes', () => {
+    expect(JSON.stringify(toScheduleJson(parseWorkbook(readWorkbook(book())), new Date()))).not.toMatch(/note|سارة/);
+  });
+
+  test('drops the "======" line and extra blank lines', () => {
+    expect(noteText('a \r\n\n\n\nb\n======')).toBe('a\n\nb');
   });
 });
 

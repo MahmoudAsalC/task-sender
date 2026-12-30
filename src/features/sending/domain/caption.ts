@@ -1,7 +1,7 @@
 import { clockLabel } from '../../../core/utils/clock-time.ts';
 import { longDate } from '../../../core/utils/date-labels.ts';
 import { dayLabel, nearestOccurrence } from '../../../core/utils/schedule-day.ts';
-import type { Group } from '../../schedule/domain/group.ts';
+import { isMakeup, type Group } from '../../schedule/domain/group.ts';
 import { sessionName, type TaskFile } from '../../tasks/domain/tasks.ts';
 
 /** Values substituted into the caption template. */
@@ -27,10 +27,11 @@ export const captionPlaceholders = [
 
 /**
  * `{date}` is the group's weekday occurrence nearest to `now` (today if it
- * is that day), formatted like "Fri 4 Dec 2026".
+ * is that day), formatted like "Fri 4 Dec 2026". A make-up class has no
+ * course of its own, so `{course}` adds the task's: "Python – تعويض".
  */
 export const captionValues = (group: Group, task: TaskFile, now: Date): CaptionValues => ({
-  course: group.course,
+  course: isMakeup(group) ? `${task.course} – ${group.course}` : group.course,
   day: dayLabel(group.day),
   time: clockLabel(group.time),
   date: longDate(nearestOccurrence(group.day, now)),

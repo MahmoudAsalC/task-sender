@@ -13,6 +13,8 @@ export interface LiveScheduleOptions {
   /** SheetJS is large, so it is only loaded when a sheet has to be read. */
   readonly readSheets?: (bytes: Uint8Array) => Promise<SheetGrid[]>;
   readonly now?: () => Date;
+  /** The instructor whose session notes are kept on this phone. */
+  readonly notesFor?: () => string | null;
 }
 
 /** The schedule read straight from the sheet, kept on the phone. */
@@ -21,6 +23,7 @@ export class LiveScheduleRepository {
   private readonly fetchWorkbook: () => Promise<Uint8Array>;
   private readonly readSheets: (bytes: Uint8Array) => Promise<SheetGrid[]>;
   private readonly now: () => Date;
+  private readonly notesFor: () => string | null;
 
   constructor(options: LiveScheduleOptions) {
     this.store = options.store;
@@ -28,6 +31,7 @@ export class LiveScheduleRepository {
     this.readSheets =
       options.readSheets ?? (async (bytes) => (await import('./xlsx-sheet-reader.ts')).readWorkbook(bytes));
     this.now = options.now ?? (() => new Date());
+    this.notesFor = options.notesFor ?? (() => null);
   }
 
   /** The last refreshed schedule, or null when there is none (or it is damaged). */
@@ -50,7 +54,8 @@ export class LiveScheduleRepository {
     }
     let json: string;
     try {
-      json = JSON.stringify(toScheduleJson(parseWorkbook(await this.readSheets(bytes)), this.now()));
+      const schedule = parseWorkbook(await this.readSheets(bytes));
+      json = JSON.stringify(toScheduleJson(schedule, this.now(), this.notesFor()));
     } catch {
       return err('content', "The schedule sheet couldn't be read. Its layout may have changed.");
     }

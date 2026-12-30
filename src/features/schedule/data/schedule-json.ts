@@ -1,8 +1,17 @@
 import { contentVersion, type ScheduleJson } from '../../../core/content/content-format.ts';
-import type { ParsedSchedule } from '../domain/group.ts';
+import { normalizeName, type ParsedSchedule } from '../domain/group.ts';
 
-/** The stored form of a schedule: published by the build, saved by the app. */
-export function toScheduleJson(schedule: ParsedSchedule, generatedAt: Date): ScheduleJson {
+/**
+ * The stored form of a schedule: published by the build, saved by the app.
+ * Notes hold personal data, so they are left out unless `notesFor` names the
+ * instructor whose notes to keep. The build must never pass it.
+ */
+export function toScheduleJson(
+  schedule: ParsedSchedule,
+  generatedAt: Date,
+  notesFor: string | null = null,
+): ScheduleJson {
+  const keepsNotes = (name: string) => notesFor !== null && normalizeName(name) === normalizeName(notesFor);
   return {
     version: contentVersion,
     generatedAt: generatedAt.toISOString(),
@@ -14,6 +23,7 @@ export function toScheduleJson(schedule: ParsedSchedule, generatedAt: Date): Sch
         minute: g.time.minute,
         course: g.course,
         rawCell: g.rawCell,
+        ...(g.note !== undefined && keepsNotes(name) ? { note: g.note } : {}),
       })),
     })),
   };

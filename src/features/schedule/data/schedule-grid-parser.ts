@@ -1,7 +1,7 @@
 import { parseClockTime, type ClockTime } from '../../../core/utils/clock-time.ts';
 import { cleanCourseName } from '../../../core/utils/course-name.ts';
 import { parseScheduleDay, type ScheduleDay } from '../../../core/utils/schedule-day.ts';
-import { normalizeName, type Group, type ParsedSchedule } from '../domain/group.ts';
+import { makeupPattern, normalizeName, type Group, type ParsedSchedule } from '../domain/group.ts';
 
 /**
  * Parses a schedule worksheet once it has been flattened to strings.
@@ -27,24 +27,23 @@ type DayColumns = Map<number, ScheduleDay>;
 const minDaysInHeader = 4;
 const letter = /\p{L}/u;
 const digit = /\d/;
-const compensation = /compensation|compensat|تعويض/i;
 const ignoredCellPattern = /^(?:day\s*-?\s*off|off|free|holiday|n\/?a|x+|-+|\.+|ـ+)$/i;
 const nonNameWord =
   /^(?:time|times|day|days|الوقت|الميعاد|schedule|total|break|name|instructor|regular|notes?|day\s*off)$/i;
 
 /** Groups of the first (regular) grid on a sheet, or null without a day header. */
-export function firstGrid(rows: Rows): Group[] | null {
+export function firstGrid(rows: Rows, notes: Rows = []): Group[] | null {
   const headers = findHeaders(rows);
   if (headers.size === 0) return null;
   const headerRows = [...headers.keys()].sort((a, b) => a - b);
   const first = headerRows[0]!;
   const nextHeader = headerRows[1] ?? rows.length;
   const dayColumns = headers.get(first)!;
-  return readGrid(rows, first, dataEnd(rows, first, nextHeader, dayColumns), dayColumns);
+  return readGrid(rows, first, dataEnd(rows, first, nextHeader, dayColumns), dayColumns, notes);
 }
 
 /** Parses a sheet holding several instructor blocks, each introduced by a name row. */
-export function parseBlocks(rows: Rows): ParsedSchedule {
+export function parseBlocks(rows: Rows, notes: Rows = []): ParsedSchedule {
   const headers = findHeaders(rows);
   const headerRows = [...headers.keys()].sort((a, b) => a - b);
   const result = new Map<string, Group[]>();
@@ -61,7 +60,7 @@ export function parseBlocks(rows: Rows): ParsedSchedule {
     if (isNewBlock) {
       current = name;
       const seen = [...result.keys()].some((n) => normalizeName(n) === normalizeName(name));
-      if (!seen) result.set(name, readGrid(rows, headerRow, end, dayColumns));
+      if (!seen) result.set(name, readGrid(rows, headerRow, end, dayColumns, notes));
     }
     gapStart = end;
   });
@@ -112,7 +111,7 @@ function dataEnd(rows: Rows, headerRow: number, nextHeader: number, dayColumns: 
     const row = rows[r]!;
     if (rowTime(row, firstDay) !== null) {
       end = r + 1;
-    } else if (row.some((cell) => compensation.test(cell))) {
+    } else if (row.some((cell) => makeupPattern.test(cell))) {
       break;
     }
   }
@@ -138,13 +137,19 @@ function isNameCandidate(raw: string): boolean {
   const text = raw.trim();
   if (text === '' || text.length > 40) return false;
   if (!letter.test(text) || digit.test(text)) return false;
-  if (compensation.test(text)) return false;
+  if (makeupPattern.test(text)) return false;
   if (nonNameWord.test(text) || ignoredCellPattern.test(text)) return false;
   if (parseScheduleDay(text) !== null) return false;
   return text.split(/\s+/).length <= 4;
 }
 
-function readGrid(rows: Rows, headerRow: number, end: number, dayColumns: DayColumns): Group[] {
+function readGrid(
+  rows: Rows,
+  headerRow: number,
+  end: number,
+  dayColumns: DayColumns,
+  notes: Rows,
+): Group[] {
   const firstDay = firstDayColumn(dayColumns);
   const groups: Group[] = [];
   for (let r = headerRow + 1; r < end; r++) {
@@ -155,7 +160,8 @@ function readGrid(rows: Rows, headerRow: number, end: number, dayColumns: DayCol
       if (col >= row.length) continue;
       const cell = row[col]!.trim().replace(/\s+/g, ' ');
       if (isIgnoredCell(cell)) continue;
-      groups.push({ day, time, course: cleanCourseName(cell), rawCell: cell });
+      const note = notes[r]?.[col];
+      groups.push({ day, time, course: cleanCourseName(cell), rawCell: cell, ...(note ? { note } : {}) });
     }
   }
   return groups;
@@ -166,15 +172,15 @@ function isIgnoredCell(cell: string): boolean {
   if (!letter.test(cell)) return true;
   if (/\d{4,}/.test(cell)) return true;
   if (ignoredCellPattern.test(cell)) return true;
-  if (compensation.test(cell)) return true;
   if (/day\s*-?\s*off/i.test(cell)) return true;
   return parseScheduleDay(cell) !== null;
 }
 
-/** A worksheet's tab name and its cells as text. */
+/** A worksheet's tab name, its cells as text and the notes on them (same positions). */
 export interface SheetGrid {
   readonly name: string;
   readonly rows: Rows;
+  readonly notes?: Rows;
 }
 
 /**
@@ -193,12 +199,12 @@ export function parseWorkbook(sheets: readonly SheetGrid[]): ParsedSchedule {
     result.set(name, groups);
   };
   for (const sheet of sheets) {
-    const blocks = parseBlocks(sheet.rows);
+    const blocks = parseBlocks(sheet.rows, sheet.notes);
     if (blocks.size >= 2) {
       blocks.forEach((groups, name) => add(name, groups));
       continue;
     }
-    const groups = firstGrid(sheet.rows);
+    const groups = firstGrid(sheet.rows, sheet.notes);
     if (groups !== null) add(sheet.name.trim(), groups);
   }
   if (result.size === 0) {

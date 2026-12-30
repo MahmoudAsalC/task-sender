@@ -1,13 +1,13 @@
-import { getMyGroups, refreshSchedule, type MyGroupsView } from '../../../app/services.ts';
+import { getMyGroups, getSessionNote, refreshSchedule, type MyGroupsView } from '../../../app/services.ts';
 import { clockLabel } from '../../../core/utils/clock-time.ts';
 import { shortDateLabel, timeLabel } from '../../../core/utils/date-labels.ts';
 import { withoutPdfExtension } from '../../../core/utils/file-names.ts';
 import { dayLabel, dayShortLabel, type ScheduleDay } from '../../../core/utils/schedule-day.ts';
-import { appBar, iconButton, loadingView, messageView, spinner, toast } from '../../../ui/components.ts';
+import { appBar, iconButton, loadingView, messageView, spinner, textDialog, toast } from '../../../ui/components.ts';
 import { h, icon, mount } from '../../../ui/dom.ts';
 import { pullToRefresh } from '../../../ui/pull-to-refresh.ts';
 import { navigate, path } from '../../../ui/router.ts';
-import { groupKey } from '../domain/group.ts';
+import { groupKey, type Group } from '../domain/group.ts';
 import { groupsOn, isEmptyMyGroups, type GroupOverview } from '../domain/my-groups.ts';
 
 export function myGroupsPage(): HTMLElement {
@@ -142,7 +142,36 @@ function render({ groups, schedule }: MyGroupsView): HTMLElement {
   );
 }
 
-function groupRow({ group, lastSent }: GroupOverview): HTMLElement {
+/** Opens the note written on the group's cell in the schedule sheet. */
+function notesButton(group: Group): HTMLElement {
+  let loading = false;
+  const el = iconButton('notes', `Notes of ${group.course}, ${clockLabel(group.time)}`, () => void open());
+  async function open() {
+    if (loading) return;
+    loading = true;
+    el.replaceChildren(spinner());
+    const note = await getSessionNote(group);
+    loading = false;
+    el.replaceChildren(icon('notes'));
+    if (!el.isConnected) return; // The page or day was changed meanwhile.
+    if (!note.ok) return toast(note.failure.message);
+    const { text, savedAt } = note.value;
+    if (text === null) return toast('This session has no notes in the schedule sheet.');
+    void textDialog({
+      title: `${group.course} · ${dayShortLabel(group.day)} ${clockLabel(group.time)}`,
+      text,
+      footnote: savedAt
+        ? `Couldn't reach the sheet. Saved copy from ${shortDateLabel(savedAt)} ${timeLabel(savedAt)}.`
+        : undefined,
+    });
+  }
+  return el;
+}
+
+const groupRow = (overview: GroupOverview): HTMLElement =>
+  h('div', { class: 'group-row' }, groupCard(overview), notesButton(overview.group));
+
+function groupCard({ group, lastSent }: GroupOverview): HTMLElement {
   return h(
     'button',
     {

@@ -54,6 +54,29 @@ export function buildMyGroups(
   });
 }
 
+export interface SessionNote {
+  /** Null when the cell has no note. */
+  readonly text: string | null;
+  /** When the copy on this phone was made; null for a note just read from the sheet. */
+  readonly savedAt: Date | null;
+}
+
+/** The note of a group from the current sheet, or from the saved copy when that failed. */
+export function sessionNote(
+  current: Result<{ readonly data: ParsedSchedule }>,
+  saved: { readonly data: ParsedSchedule; readonly generatedAt: Date } | null,
+  instructor: string | null,
+  key: string,
+): Result<SessionNote> {
+  if (current.ok) {
+    const group = findGroup(current.value.data, instructor, key);
+    if (group === null) return err('validation', 'This group is no longer in your schedule.');
+    return ok({ text: group.note ?? null, savedAt: null });
+  }
+  const text = saved && findGroup(saved.data, instructor, key)?.note;
+  return text ? ok({ text, savedAt: saved.generatedAt }) : current;
+}
+
 /** Finds a group of the instructor by its key. */
 export function findGroup(
   schedule: ParsedSchedule,

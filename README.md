@@ -162,8 +162,12 @@ To map an older, differently named layout, add a rule to `RULES`.
   (`10:00 AM`, `5:30 PM`, or a real Excel time).
 * **Only the first grid of each block is used.** A second grid (usually
   under a `compensation` row) is ignored.
-* Ignored cells: empty, `Day off` (any case), `تعويض`, and cells without
-  letters.
+* Ignored cells: empty, `Day off` (any case), and cells without letters.
+* A `تعويض` cell in the regular grid is shown as a group. It names no
+  course, so the caption uses the course of the task you pick.
+* The notes on the cells are shown by the notes button in My Groups. They
+  hold students' names and phone numbers, so they are read from the sheet by
+  the phone (your own groups only) and are never in the published content.
 * Level tokens (`L1`, `l 6`, `Level 3`) and `online` / `pr` / `private` are
   removed from course names. Levels in the sheet are outdated, so you
   choose the level folder yourself.
