@@ -274,10 +274,6 @@ p {
   font-size: 0.875rem;
 }
 
-.send-actions .banner {
-  margin: 0;
-}
-
 .banner--warning {
   background: var(--error-container);
   color: var(--on-error-container);
@@ -521,8 +517,7 @@ textarea.field__input {
   min-height: 120px;
 }
 
-.field__error,
-.error-text {
+.field__error {
   color: var(--error);
   font-size: 0.875rem;
   min-height: 1.2em;
@@ -556,16 +551,6 @@ textarea.field__input {
 
 .file-row > .icon {
   color: var(--primary);
-}
-
-.send-actions {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.send-actions .center-view {
-  padding: 16px;
 }
 
 .preview {

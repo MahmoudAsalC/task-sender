@@ -19,7 +19,7 @@ import {
   type AppSettings,
 } from '../features/settings/domain/settings.ts';
 import { bestFolderMatch } from '../features/tasks/domain/folder-matcher.ts';
-import { findTask, relativePath, type TaskCatalog, type TaskFile } from '../features/tasks/domain/tasks.ts';
+import { findTask, relativePath, sentName, type TaskCatalog, type TaskFile } from '../features/tasks/domain/tasks.ts';
 import { OfflineCache } from '../core/content/offline-cache.ts';
 
 export const settingsRepo = new SettingsRepository(browserStore);
@@ -112,7 +112,7 @@ export function recordSent(group: Group, task: TaskFile, caption: string): Resul
     groupKey: groupKey(group),
     course: group.course,
     level: task.level,
-    sessionFile: task.session.name,
+    sessionFile: sentName(task.session),
     relativePath: relativePath(task),
     caption,
     sentAt: now(),

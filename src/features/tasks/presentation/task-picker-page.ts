@@ -1,12 +1,13 @@
 import { getGroup, getTaskPicker, type TaskPickerData } from '../../../app/services.ts';
 import { clockLabel } from '../../../core/utils/clock-time.ts';
 import { shortDateLabel } from '../../../core/utils/date-labels.ts';
+import { isVideoFileName } from '../../../core/utils/file-names.ts';
 import { dayLabel } from '../../../core/utils/schedule-day.ts';
 import { appBar, loadingView, messageView } from '../../../ui/components.ts';
 import { h, icon, mount } from '../../../ui/dom.ts';
 import { navigate, path } from '../../../ui/router.ts';
 import { groupKey, type Group } from '../../schedule/domain/group.ts';
-import { relativePath, type Course, type Level } from '../domain/tasks.ts';
+import { relativePath, sessionKinds, sessionTitle, type Course, type Level } from '../domain/tasks.ts';
 
 /** Remembers the picked course/level per group while the app is open. */
 const lastPick = new Map<string, { course: string; level: string | null }>();
@@ -126,6 +127,7 @@ function sessions(group: Group, course: Course, level: Level, sent: ReadonlyMap<
           level.sessions.map((session) => {
             const task = { course: course.name, level: level.name, session };
             const sentAt = sent.get(relativePath(task));
+            const kinds = sessionKinds(session);
             return h(
               'li',
               null,
@@ -140,9 +142,10 @@ function sessions(group: Group, course: Course, level: Level, sent: ReadonlyMap<
                 h(
                   'span',
                   { class: 'list-item__text' },
-                  h('span', null, session.name),
-                  session.attachments.length > 0 &&
-                    h('span', { class: 'list-item__sub' }, icon('video', 16), '+ video, sent after the PDF'),
+                  h('span', null, kinds === null ? session.name : sessionTitle(session)),
+                  kinds !== null && h('span', { class: 'list-item__sub' }, kinds),
+                  session.attachments.some((a) => isVideoFileName(a.name)) &&
+                    h('span', { class: 'list-item__sub' }, icon('video', 16), '+ video'),
                 ),
                 sentAt === undefined
                   ? icon('chevron', 20)

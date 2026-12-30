@@ -13,6 +13,16 @@ describe('linkMessage', () => {
     ).toBe(`📘 Python\nTask: Session 3\n\n📄 Session 3.pdf\n${base}/Python/L1/Session%203.pdf?v=abc123`);
   });
 
+  test('puts the task and the summary links in one message', () => {
+    const text = linkMessage('Task: Session 3', [
+      { name: 'Session 3 - Task.pdf', url: 'https://x/task.pdf' },
+      { name: 'Session 3 - Summary.pdf', url: 'https://x/summary.pdf' },
+    ]);
+    expect(text).toBe(
+      'Task: Session 3\n\n📄 Session 3 - Task.pdf\nhttps://x/task.pdf\n\n📄 Session 3 - Summary.pdf\nhttps://x/summary.pdf',
+    );
+  });
+
   test('marks the task video with a film icon', () => {
     const text = linkMessage('Task 1', [
       { name: 'Task 1.pdf', url: 'https://x/Task%201.pdf' },

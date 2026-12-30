@@ -1,47 +1,20 @@
 import { err, ok, type Result } from '../../../core/error/result.ts';
-import { mimeTypeForFileName } from '../../../core/utils/file-names.ts';
 import type { TaskAsset } from '../../tasks/domain/tasks.ts';
 import { whatsappChatUrl, type FileLink } from '../domain/whatsapp-message.ts';
 
 export type ShareOutcome = 'shared' | 'cancelled';
 
 /**
- * Hands task files to the phone's share sheet (Web Share API), where the
- * user picks WhatsApp and the chat. Works in Safari / Chrome on iPhone and
- * Chrome on Android.
+ * Sends tasks by opening the WhatsApp chat with links to the files. The
+ * share sheet and download are for app files such as the history export.
  */
 export class ShareService {
-  /**
-   * Downloads the files (or reads them from the offline cache) so the share
-   * can start straight from the tap: iPhone only allows sharing right after
-   * a tap, not after a slow download.
-   */
-  async prepare(asset: TaskAsset): Promise<Result<File>> {
-    let response: Response;
-    try {
-      response = await fetch(asset.url);
-    } catch {
-      return err('network', `Could not download "${asset.name}". Check the connection and try again.`);
-    }
-    if (!response.ok) {
-      return err('content', `"${asset.name}" is missing from the site. Rebuild the content.`);
-    }
-    try {
-      const blob = await response.blob();
-      return ok(new File([blob], asset.name, { type: mimeTypeForFileName(asset.name) }));
-    } catch {
-      return err('network', `Could not download "${asset.name}". Check the connection and try again.`);
-    }
-  }
-
   canShare(file: File): boolean {
     return typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] });
   }
 
   /**
-   * Shares the file alone. Adding text turns it into a mixed share that
-   * Android apps match less reliably: WhatsApp was missing from the share
-   * sheet. The caption goes through the clipboard instead (`copy`).
+   * Opens the share sheet with the file alone: adding text hides some apps.
    * Must be called directly from a tap handler.
    */
   async share(file: File): Promise<Result<ShareOutcome>> {
@@ -55,14 +28,6 @@ export class ShareService {
       }
       return err('unexpected', 'Could not open the share sheet.');
     }
-  }
-
-  /**
-   * WhatsApp often drops the text of a file share, so the caption is also
-   * put on the clipboard for a Paste. Best effort: never blocks the send.
-   */
-  copy(text: string): void {
-    navigator.clipboard?.writeText(text).catch(() => undefined);
   }
 
   /** Fallback where file sharing is unavailable: saves the file to the device. */

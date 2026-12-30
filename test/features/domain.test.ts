@@ -26,7 +26,16 @@ import {
   validateRecipientNumber,
 } from '../../src/features/settings/domain/settings.ts';
 import { bestFolderMatch } from '../../src/features/tasks/domain/folder-matcher.ts';
-import { findTask, type TaskCatalog, type TaskFile } from '../../src/features/tasks/domain/tasks.ts';
+import {
+  findTask,
+  joinSessionFiles,
+  relativePath,
+  sentName,
+  sessionName,
+  type Session,
+  type TaskCatalog,
+  type TaskFile,
+} from '../../src/features/tasks/domain/tasks.ts';
 
 const python: Group = { day: 'friday', time: clockTime(10, 0), course: 'Python', rawCell: 'Python L1' };
 const task: TaskFile = {
@@ -133,6 +142,16 @@ describe('bestFolderMatch', () => {
     expect(i === null ? null : real[i]).toBe(folder);
   });
 
+  // tool/build_tasks_folder.py saves "Robotics" as "Robot" for this.
+  test.each([
+    ['Robot', 'Robot'],
+    ['ROBOT', 'Robot'],
+    ['robot low', 'Robot Low'],
+  ])('Robot and Robot Low stay apart: %s → %s', (course, folder) => {
+    const folders = ['Robot', 'Robot Low'];
+    expect(folders[bestFolderMatch(course, folders)!]).toBe(folder);
+  });
+
   test('courses without content are not force-matched', () => {
     expect(bestFolderMatch('icdl', real)).toBeNull();
     expect(bestFolderMatch('Cyber', real)).toBeNull();
@@ -152,6 +171,50 @@ describe('findTask', () => {
 
   test('returns null for an unknown path', () => {
     expect(findTask(catalog, 'Python/L3/Session 9.pdf')).toBeNull();
+  });
+});
+
+describe('joinSessionFiles', () => {
+  const file = (name: string, attachments: Session['attachments'] = []): Session => ({ name, url: name, size: 1, attachments });
+  const video = { name: 'Session 1 - Task.mp4', url: 'v', size: 1 };
+  const inLevel = (session: Session): TaskFile => ({ course: 'Python', level: 'L1', session });
+
+  test('joins the task, the summary and the video of a session, in that order', () => {
+    const joined = joinSessionFiles([file('Session 1 - Summary.pdf'), file('Session 1 - Task.pdf', [video])]);
+    expect(joined.map((s) => [s.name, ...s.attachments.map((a) => a.name)])).toEqual([
+      ['Session 1 - Task.pdf', 'Session 1 - Summary.pdf', 'Session 1 - Task.mp4'],
+    ]);
+  });
+
+  test('joins a homework with its summary', () => {
+    const [joined] = joinSessionFiles([file('Session 2 - Summary.pdf'), file('Session 2 - Homework.pdf')]);
+    expect(sentName(joined!)).toBe('Session 2 - Homework + Summary');
+  });
+
+  test('keeps different sessions and plain names apart', () => {
+    const names = ['Session 1 - Task.pdf', 'Session 10 - Summary.pdf', 'Task 1.pdf'];
+    expect(joinSessionFiles(names.map((n) => file(n))).map((s) => s.name)).toEqual(names);
+  });
+
+  test('a joined session is called "Session 1" in the caption', () => {
+    const [joined] = joinSessionFiles([file('Session 1 - Task.pdf'), file('Session 1 - Summary.pdf')]);
+    expect(sessionName(inLevel(joined!))).toBe('Session 1');
+  });
+
+  test('a session with one PDF keeps its full name', () => {
+    const [single] = joinSessionFiles([file('Session 1 - Summary.pdf')]);
+    expect(sessionName(inLevel(single!))).toBe('Session 1 - Summary');
+  });
+
+  test('a joined session still matches history saved for its task', () => {
+    const [joined] = joinSessionFiles([file('Session 1 - Summary.pdf'), file('Session 1 - Task.pdf')]);
+    expect(relativePath(inLevel(joined!))).toBe('Python/L1/Session 1 - Task.pdf');
+  });
+
+  test('history of the summary alone does not mark the unsent task as sent', () => {
+    const [joined] = joinSessionFiles([file('Session 1 - Summary.pdf'), file('Session 1 - Task.pdf')]);
+    const sent = sentFilesForGroup([entry(1, 'g', 'Python/L1/Session 1 - Summary.pdf', tuesday)], 'g');
+    expect(sent.has(relativePath(inLevel(joined!)))).toBe(false);
   });
 });
 

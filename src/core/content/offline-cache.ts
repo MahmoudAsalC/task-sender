@@ -1,3 +1,4 @@
+import { isPdfFileName } from '../utils/file-names.ts';
 import type { TaskCatalog } from '../../features/tasks/domain/tasks.ts';
 
 /** Cache the service worker (public/sw.js) keeps task files in. Keep in sync. */
@@ -7,6 +8,10 @@ const allFiles = (catalog: TaskCatalog) =>
   catalog.courses.flatMap((c) =>
     c.levels.flatMap((l) => l.sessions.flatMap((s) => [s, ...s.attachments])),
   );
+
+/** Every PDF, including the summaries sent with a task; no videos. */
+export const catalogPdfs = (catalog: TaskCatalog) =>
+  allFiles(catalog).filter((f) => isPdfFileName(f.name));
 
 /** Task files saved on the device for offline sending. */
 export class OfflineCache {
@@ -28,17 +33,15 @@ export class OfflineCache {
 
   /** Total size of the PDFs, for "Save offline (12 MB)". */
   pdfBytes(catalog: TaskCatalog): number {
-    return catalog.courses
-      .flatMap((c) => c.levels.flatMap((l) => l.sessions))
-      .reduce((sum, s) => sum + s.size, 0);
+    return catalogPdfs(catalog).reduce((sum, f) => sum + f.size, 0);
   }
 
   /**
-   * Downloads every session PDF through the service worker, which keeps
-   * them. Videos are left out (large); they are kept once sent.
+   * Downloads every PDF through the service worker, which keeps
+   * them. Videos are left out (large).
    */
   async savePdfs(catalog: TaskCatalog, onProgress: (done: number, total: number) => void): Promise<number> {
-    const urls = catalog.courses.flatMap((c) => c.levels.flatMap((l) => l.sessions.map((s) => s.url)));
+    const urls = catalogPdfs(catalog).map((f) => f.url);
     let done = 0;
     let failed = 0;
     let next = 0;

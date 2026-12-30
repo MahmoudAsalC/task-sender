@@ -3,7 +3,7 @@ import { clockTime } from '../utils/clock-time.ts';
 import { naturalCompare } from '../utils/natural-sort.ts';
 import { isScheduleDay } from '../utils/schedule-day.ts';
 import type { Group, ParsedSchedule } from '../../features/schedule/domain/group.ts';
-import type { Course, Session, TaskCatalog } from '../../features/tasks/domain/tasks.ts';
+import { joinSessionFiles, type Course, type Session, type TaskCatalog } from '../../features/tasks/domain/tasks.ts';
 import {
   contentVersion,
   scheduleJsonPath,
@@ -166,7 +166,7 @@ export function parseTasksJson(json: unknown): Result<TaskCatalog> {
           })),
         });
       }
-      levels.push({ name: l.name, sessions: sessions.sort(byName) });
+      levels.push({ name: l.name, sessions: joinSessionFiles(sessions).sort(byName) });
     }
     courses.push({ name: c.name, levels: levels.sort(byName) });
   }

@@ -13,21 +13,18 @@ add it to their home screen.
 1. **My Groups** lists your classes from the schedule sheet, by day
    (Fri → Thu), with today's groups on top and the last task sent to each.
    **Pull down** (or tap refresh) to read the latest schedule from the sheet.
-2. Tap a group → pick **Course → Level → Session PDF**. The course folder
+2. Tap a group → pick **Course → Level → Session**. A session's task and
+   summary are one item and are sent together. The course folder
    closest to the group's course name is pre-selected. PDFs already sent to
    that group show **Sent ✓ date**.
-3. **Preview & send** shows the file and an editable caption. *Send via
-   WhatsApp* opens the phone's share sheet with the PDF: pick WhatsApp, then
-   the recipient's chat. The caption is also copied, so you can paste it if
-   WhatsApp drops it.
-4. A task video (same name as the PDF) is sent right after: tap *Send the
-   video* and pick the same chat.
-5. Back in the app, answer **Did you send it?** Yes → saved to History.
+3. **Preview & send** shows the files and an editable caption. *Send as
+   link* opens the recipient's WhatsApp chat with one message: the caption
+   and a link to each file (task, summary and, if there is one, the video).
+4. Press send in WhatsApp. Back in the app, answer **Did you send it?**
+   Yes → saved to History.
 
 > A web page can't open a specific WhatsApp chat with a file attached (the
-> old Android app could). Sharing through the share sheet is the closest
-> thing on both iPhone and Android. On a desktop browser without file
-> sharing, the app offers *Save the PDF* + *Open the chat* instead.
+> old Android app could), so the app sends links to the published files.
 
 ## For instructors: install
 
@@ -39,8 +36,8 @@ add it to their home screen.
 The first launch asks for your name (from the schedule) and confirms the
 recipient number (the tasks number, +201070842466, is filled in). Change
 them, the caption template and the theme in **Settings**.
-**Settings → Save all PDFs for offline use** downloads every PDF once;
-otherwise each file is kept after its first send.
+**Settings → Save all PDFs for offline use** keeps a copy of every PDF on
+the phone. Sending itself only needs the links.
 
 On iPhone, keep using the home-screen app: Safari may clear a website's
 data (your history) after 7 days without a visit, but not an installed
@@ -121,7 +118,7 @@ Discovery Tasks/            ← the shared Drive folder
   Scratch/
     L1 - Basic/
       Task 1.pdf
-      Task 1.mp4            ← sent right after Task 1.pdf
+      Task 1.mp4            ← its link is sent with Task 1.pdf
 ```
 
 Only `.pdf` files (and videos next to them) are used. Sessions are sorted

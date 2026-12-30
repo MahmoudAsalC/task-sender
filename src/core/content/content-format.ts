@@ -35,7 +35,7 @@ export interface TaskFileJson {
 }
 
 export interface TaskSessionJson extends TaskFileJson {
-  /** Files sent right after the PDF (the task video). */
+  /** Files sent with the PDF (the task video). */
   readonly attachments: readonly TaskFileJson[];
 }
 

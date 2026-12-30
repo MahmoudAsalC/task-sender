@@ -91,7 +91,7 @@ export function settingsPage(): HTMLElement {
         row(
           'download',
           'Save all PDFs for offline use',
-          saving ?? `${formatSize(offlineCache.pdfBytes(tasks.value.data))} · videos are saved once sent`,
+          saving ?? `${formatSize(offlineCache.pdfBytes(tasks.value.data))} · videos not included`,
           saving !== null
             ? null
             : async () => {

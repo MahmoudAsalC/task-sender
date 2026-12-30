@@ -12,7 +12,6 @@ import {
   fileStem,
   isPdfFileName,
   isVideoFileName,
-  mimeTypeForFileName,
 } from '../../src/core/utils/file-names.ts';
 import { formatSize } from '../../src/core/utils/format-size.ts';
 import { naturalCompare } from '../../src/core/utils/natural-sort.ts';
@@ -128,13 +127,6 @@ describe('file names', () => {
     expect(isVideoFileName('clip.mov')).toBe(true);
     expect(isVideoFileName('Task 1.pdf')).toBe(false);
     expect(isPdfFileName('maze.sprite3.zip')).toBe(false);
-  });
-
-  test('maps file names to MIME types', () => {
-    expect(mimeTypeForFileName('a.pdf')).toBe('application/pdf');
-    expect(mimeTypeForFileName('a.mp4')).toBe('video/mp4');
-    expect(mimeTypeForFileName('a.mov')).toBe('video/quicktime');
-    expect(mimeTypeForFileName('a.bin')).toBe('application/octet-stream');
   });
 });
 
