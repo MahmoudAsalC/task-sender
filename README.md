@@ -34,10 +34,10 @@ add it to their home screen.
 | Android | Open the link in **Chrome** → **Install** (or menu ⋮ → *Install app*). |
 
 The first launch asks for your name (from the schedule) and confirms the
-recipient number (the tasks number, +201070842466, is filled in). Change
+recipient number (the tasks number, +201055011413, is filled in). Change
 them, the caption template and the theme in **Settings**.
-**Settings → Save all PDFs for offline use** keeps a copy of every PDF on
-the phone. Sending itself only needs the links.
+**Settings → Refresh the app** gets the newest version, tasks and schedule
+right away; the history and settings stay.
 
 On iPhone, keep using the home-screen app: Safari may clear a website's
 data (your history) after 7 days without a visit, but not an installed
@@ -212,7 +212,7 @@ layers (`features/<name>/{domain,data,presentation}`), shared code in
 * **presentation**: pages built with a tiny `h()` DOM helper
   (`src/ui/`), hash routing (`#/history`).
 * `public/sw.js`: service worker for offline use (cached app shell,
-  schedule and task files).
+  tasks list and schedule).
 
 SheetJS (`xlsx`, from its official CDN; the npm registry copy is outdated)
 is a separate file that phones only load to refresh the schedule.

@@ -16,7 +16,6 @@ import {
   startsWithPdfMagic,
   startsWithZipMagic,
 } from '../../src/core/content/google-links.ts';
-import { catalogPdfs } from '../../src/core/content/offline-cache.ts';
 
 const file = (path: string, hash = 'abcdef12') => ({ name: path.split('/').pop()!, path, size: 10, hash });
 
@@ -53,19 +52,6 @@ describe('parseTasksJson', () => {
       tasksJson([{ ...file('Scratch/L1/Task 1.pdf'), attachments: [file('Scratch/L1/Task 1.mp4')] }]),
     );
     expect(result.ok && result.value.courses[0]!.levels[0]!.sessions[0]!.attachments[0]!.name).toBe('Task 1.mp4');
-  });
-
-  test('offline saving covers the summary joined to a task, but not the video', () => {
-    const result = parseTasksJson(
-      tasksJson([
-        { ...file('Scratch/L1/Session 1 - Summary.pdf'), attachments: [] },
-        { ...file('Scratch/L1/Session 1 - Task.pdf'), attachments: [file('Scratch/L1/Session 1 - Task.mp4')] },
-      ]),
-    );
-    expect(result.ok && catalogPdfs(result.value).map((f) => f.name)).toEqual([
-      'Session 1 - Task.pdf',
-      'Session 1 - Summary.pdf',
-    ]);
   });
 
   test.each([

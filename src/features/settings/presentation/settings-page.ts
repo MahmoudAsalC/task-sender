@@ -1,16 +1,16 @@
 import { canPromptInstall, isInstalled, manualInstallHint, promptInstall } from '../../../app/install.ts';
+import { reloadWithMessage } from '../../../app/refresh.ts';
 import {
   content,
   getInstructors,
   getSchedule,
-  offlineCache,
   recipientNumberError,
+  refreshApp,
   setRecipientNumber,
   settings,
   updateSettings,
 } from '../../../app/services.ts';
 import { shortDateLabel, timeLabel } from '../../../core/utils/date-labels.ts';
-import { formatSize } from '../../../core/utils/format-size.ts';
 import { appBar, choiceDialog, inputDialog, toast } from '../../../ui/components.ts';
 import { applyTheme } from '../../../ui/theme.ts';
 import { h, icon, mount, type IconName } from '../../../ui/dom.ts';
@@ -19,7 +19,17 @@ import type { ThemePreference } from '../domain/settings.ts';
 
 export function settingsPage(): HTMLElement {
   const body = h('main', { class: 'content' });
-  let saving: string | null = null;
+  let refreshing = false;
+
+  async function refresh() {
+    refreshing = true;
+    void render();
+    const result = await refreshApp();
+    if (result.ok) return reloadWithMessage(result.value);
+    refreshing = false;
+    toast(result.failure.message);
+    void render();
+  }
 
   async function render() {
     const s = settings();
@@ -87,28 +97,14 @@ export function settingsPage(): HTMLElement {
           : tasks.failure.message,
         null,
       ),
-      tasks.ok &&
-        row(
-          'download',
-          'Save all PDFs for offline use',
-          saving ?? `${formatSize(offlineCache.pdfBytes(tasks.value.data))} · videos not included`,
-          saving !== null
-            ? null
-            : async () => {
-                saving = 'Starting…';
-                void render();
-                const failed = await offlineCache.savePdfs(tasks.value.data, (done, total) => {
-                  saving = `Saving ${done} of ${total}…`;
-                  const sub = body.querySelector('[data-row="Save all PDFs for offline use"] .list-item__sub');
-                  if (sub) sub.textContent = saving;
-                });
-                saving = null;
-                toast(failed === 0 ? 'All PDFs are saved on this device.' : `${failed} files could not be saved. Try again online.`);
-                void render();
-              },
-        ),
 
       h('h2', { class: 'section-label' }, 'App'),
+      row(
+        'refresh',
+        'Refresh the app',
+        refreshing ? 'Refreshing…' : 'Gets the newest version, tasks and schedule. Your history stays.',
+        refreshing ? null : () => void refresh(),
+      ),
       !isInstalled() &&
         row('install', 'Install on this phone', canPromptInstall() ? 'Adds Task Sender to your home screen' : manualInstallHint(), canPromptInstall()
           ? async () => {

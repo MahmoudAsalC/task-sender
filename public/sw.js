@@ -1,17 +1,16 @@
-// Service worker: offline app shell + offline task files.
+// Service worker: offline app shell, tasks list and schedule.
 //
-// * Pages:            network first, cached index.html when offline.
+// * The app page:     network first, cached index.html when offline.
 // * /assets/*         hashed by Vite → cache first.
 // * content/*.json    network first; offline answers are marked with the
 //                     x-task-sender-cache header so the app can say so.
-// * content/tasks/*   URLs carry ?v=<content hash> → cache first. The app
-//                     prunes versions that are no longer published.
+// * content/tasks/*   not handled: the app only sends links to these files.
 //
 // The build id below is stamped at build time (vite.config.ts).
 const BUILD_ID = '__BUILD_ID__';
 const SHELL = `shell-${BUILD_ID}`;
 const DATA = 'content-data';
-const FILES = 'task-files'; // keep in sync with src/core/content/offline-cache.ts
+const OLD_FILES = 'task-files'; // PDFs saved by older versions, no longer used
 const FROM_CACHE = 'x-task-sender-cache'; // keep in sync with content-repository.ts
 
 self.addEventListener('install', (event) => {
@@ -33,7 +32,7 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     (async () => {
       for (const key of await caches.keys()) {
-        if (key.startsWith('shell-') && key !== SHELL) await caches.delete(key);
+        if ((key.startsWith('shell-') && key !== SHELL) || key === OLD_FILES) await caches.delete(key);
       }
       await self.clients.claim();
     })(),
@@ -47,15 +46,11 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== location.origin) return;
   const path = url.pathname.slice(new URL(self.registration.scope).pathname.length);
 
+  if (path.startsWith('content/tasks/')) return;
   if (request.mode === 'navigate') {
     event.respondWith(networkFirst(request, SHELL, './index.html'));
   } else if (path.startsWith('assets/')) {
     event.respondWith(cacheFirst(request, SHELL));
-  } else if (path.startsWith('content/tasks/')) {
-    // Videos may be requested with a Range header by a player; only whole
-    // files (the app's own fetch) are cached.
-    if (request.headers.has('range')) return;
-    event.respondWith(cacheFirst(request, FILES));
   } else if (path.startsWith('content/')) {
     event.respondWith(networkFirst(request, DATA, null, true));
   }

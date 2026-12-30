@@ -20,14 +20,13 @@ import {
 } from '../features/settings/domain/settings.ts';
 import { bestFolderMatch } from '../features/tasks/domain/folder-matcher.ts';
 import { findTask, relativePath, sentName, type TaskCatalog, type TaskFile } from '../features/tasks/domain/tasks.ts';
-import { OfflineCache } from '../core/content/offline-cache.ts';
+import { browserSteps, refreshEverything } from './refresh.ts';
 
 export const settingsRepo = new SettingsRepository(browserStore);
 export const historyRepo = new HistoryRepository(browserStore);
 export const content = new ContentRepository();
 const liveSchedule = new LiveScheduleRepository({ store: browserStore });
 export const sharing = new ShareService();
-export const offlineCache = new OfflineCache();
 
 const now = () => new Date();
 
@@ -70,6 +69,9 @@ export async function getInstructors(): Promise<Result<readonly string[]>> {
   return schedule.ok ? ok(schedule.value.instructors) : schedule;
 }
 
+/** Gets the newest app, tasks and schedule; reload the page when it succeeds. */
+export const refreshApp = (): Promise<Result<string>> => refreshEverything({ ...browserSteps, refreshSchedule });
+
 // ------------------------------------------------------------------- tasks
 
 export interface TaskPickerData {
@@ -84,7 +86,6 @@ export async function getTaskPicker(group: Group): Promise<Result<TaskPickerData
   const tasks = await content.loadTasks();
   if (!tasks.ok) return tasks;
   const catalog = tasks.value.data;
-  void offlineCache.prune(catalog);
   const history = historyRepo.getAll();
   return ok({
     catalog,
