@@ -70,7 +70,12 @@ describe('SettingsRepository', () => {
   });
 
   test('uses the default tasks number on a new install', () => {
-    expect(new SettingsRepository(memoryStore()).current.recipientNumber).toBe('201070842466');
+    expect(new SettingsRepository(memoryStore()).current.recipientNumber).toBe('201055011413');
+  });
+
+  test('moves a phone that saved the old tasks number to the new one', () => {
+    const store = memoryStore({ 'task-sender.settings.v1': '{"recipientNumber":"201070842466"}' });
+    expect(new SettingsRepository(store).current.recipientNumber).toBe('201055011413');
   });
 
   test('gives older installs without a saved number the default', () => {

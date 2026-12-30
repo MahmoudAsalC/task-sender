@@ -12,7 +12,14 @@ export interface AppSettings {
 }
 
 /** The tasks WhatsApp number used until an instructor sets another one. */
-export const defaultRecipientNumber = '201070842466';
+export const defaultRecipientNumber = '201055011413';
+
+/** Earlier tasks numbers. Phones that saved one move to the current number. */
+const retiredRecipientNumbers = new Set(['201070842466']);
+
+/** The number to use for a saved one: replaces a missing or retired number. */
+export const currentRecipientNumber = (saved: string | null): string =>
+  saved === null || retiredRecipientNumbers.has(saved) ? defaultRecipientNumber : saved;
 
 export const defaultSettings: AppSettings = {
   recipientNumber: defaultRecipientNumber,

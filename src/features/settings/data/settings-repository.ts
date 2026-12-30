@@ -1,6 +1,6 @@
 import { err, ok, type Result } from '../../../core/error/result.ts';
 import type { KeyValueStore } from '../../../core/storage/key-value-store.ts';
-import { defaultSettings, type AppSettings, type ThemePreference } from '../domain/settings.ts';
+import { currentRecipientNumber, defaultSettings, type AppSettings, type ThemePreference } from '../domain/settings.ts';
 
 const key = 'task-sender.settings.v1';
 const themes: readonly ThemePreference[] = ['system', 'light', 'dark'];
@@ -45,7 +45,7 @@ export class SettingsRepository {
     const r = raw as Record<string, unknown>;
     const str = (v: unknown) => (typeof v === 'string' && v !== '' ? v : null);
     return {
-      recipientNumber: str(r.recipientNumber) ?? defaultSettings.recipientNumber,
+      recipientNumber: currentRecipientNumber(str(r.recipientNumber)),
       instructorName: str(r.instructorName),
       captionTemplate: str(r.captionTemplate) ?? defaultSettings.captionTemplate,
       theme: themes.includes(r.theme as ThemePreference) ? (r.theme as ThemePreference) : 'system',
