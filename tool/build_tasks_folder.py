@@ -64,6 +64,25 @@ RULES = [
     (rf"^\./robot/LEVEL 8/level 8/parent/[Ss]ession {N}\.pdf$",
      "Robot", "L8", "Session {1}"),
 
+    # 2026-12 layout. The app picks the folder closest to the schedule's course
+    # name, so "Robotics" is saved as "Robot": otherwise "Robot" groups would
+    # open "Robot Low". Solutions/, Templates/ and teacher sheets don't match.
+    (rf"^\./Programming Content/Robotics/Level {N}/Tasks/Session {N}\.pdf$",
+     "Robot", "L{1}", "Session {2} - Task"),
+    (rf"^\./Programming Content/Robotics/Level {N}/(?:Parent|Student) PDFs/Session {N}\.pdf$",
+     "Robot", "L{1}", "Session {2} - Summary"),
+    (rf"^\./Programming Content/Robot Low/Tasks/Level {N}/Session {N}\.pdf$",
+     "Robot Low", "L{1}", "Session {2} - Task"),
+    (rf"^\./Programming Content/Robotics/Level {N}/Session {N} - Summary\.pdf$",
+     "Robot", "L{1}", "Session {2} - Summary"),
+    (rf"^\./Programming Content/Robot Low/Summaries/Level {N}/Session {N} - Summary\.pdf$",
+     "Robot Low", "L{1}", "Session {2} - Summary"),
+    # Session decks ("Level 1 Session 2.pdf", "Level3 Session2 .pdf"), see DECK.
+    (rf"^\./Programming Content/Robotics/Level {N}/Session {N}\.pdf$",
+     "Robot", "L{1}", "Session {2} - Summary"),
+    (rf"^\./Programming Content/Robot Low/Level ?{N} Session ?{N} ?\.pdf$",
+     "Robot Low", "L{1}", "Session {2} - Summary"),
+
     # ---- LEGO / Spike / WeDo kits (parent summaries) ------------------
     (rf"^\./Kits Content/LEGO \(Level 3\)/Level {N} For Parents/Session {N}\.pdf$",
      "Lego", "L{1}", "Session {2}"),
@@ -136,6 +155,13 @@ CONVENTION = re.compile(
 # session summary.
 KIND_ALIASES = {"Slides": "Summary"}
 
+# Session decks stand in for the summary only when the session has no real one.
+DECK = re.compile(
+    r"/Session \d+ - Slides\.pdf$"
+    r"|/Robotics/Level \d+/Session \d+\.pdf$"
+    r"|/Robot Low/Level ?\d+ Session ?\d+ ?\.pdf$"
+)
+
 # Folder names that differ from the course name shown in the app.
 COURSE_ALIASES = {"CyberSecurity": "Cyber Security"}
 
@@ -174,6 +200,8 @@ def sh_quote(s: str) -> str:
 def map_paths(paths, only):
     """Returns [(source_path, new_relative_path)] or raises on duplicates.
 
+    A session deck gives way to a real summary of the same session.
+
     [only] is a list of path prefixes; an empty string matches everything.
     """
     prefixes = tuple(only)
@@ -185,6 +213,12 @@ def map_paths(paths, only):
             continue
         rel = "/".join(target)
         if rel in seen:
+            old_is_deck, new_is_deck = (bool(DECK.search(p)) for p in (seen[rel], path))
+            if new_is_deck and not old_is_deck:
+                continue
+            if old_is_deck and not new_is_deck:
+                seen[rel] = path
+                continue
             raise SystemExit(f"DUPLICATE target {rel}:\n  {seen[rel]}\n  {path}")
         seen[rel] = path
     return sorted(((src, rel) for rel, src in seen.items()), key=lambda m: m[0])
